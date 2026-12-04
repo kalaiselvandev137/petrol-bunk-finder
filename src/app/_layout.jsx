@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../../global.css';
 import TrackingConsentModal from '../components/Tracking/TrackingConsentModal';
+import UpdateGate from '../components/Update/UpdateGate';
 import { AttendanceProvider, useAttendance } from '../context/AttendanceContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { useAutoTracking } from '../hooks/useAutoTracking';
@@ -77,7 +78,7 @@ function RootLayoutNav() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" />
-
+      <UpdateGate />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="login" />
@@ -105,7 +106,6 @@ function RootLayoutNav() {
           }}
         />
       </Stack>
-
       {!isLoading && <TrackingGate />}
     </GestureHandlerRootView>
   );
