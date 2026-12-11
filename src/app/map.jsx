@@ -3,6 +3,7 @@ import BottomSheet, { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Keyboard, Modal, ScrollView, StatusBar, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import RouteMap from '../components/RouteMap';
 import { PETROL_BRANDS, matchesBrand } from '../constants/brands';
 import {
@@ -386,6 +387,7 @@ export default function MapScreen() {
 
   const error = routeError || (isAll ? null : bunksError);
   const showChips = !isLoading && (allBunks.length > 0 || layer !== 'all' || selectedBrands.length > 0);
+  const insets = useSafeAreaInsets();
 
   return (
     <>
@@ -762,6 +764,7 @@ export default function MapScreen() {
         <BottomSheet
           ref={bottomSheetRef}
           index={0}
+          bottomInset={insets.bottom}
           snapPoints={snapPoints}
           onChange={handleSheetChanges}
           enableDynamicSizing={false}

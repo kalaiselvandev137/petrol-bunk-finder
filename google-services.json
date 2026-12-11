@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "379081699282",
+    "project_id": "fuelpay-mobileapp",
+    "storage_bucket": "fuelpay-mobileapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:379081699282:android:0be0d674d908fddc9ce20b",
+        "android_client_info": {
+          "package_name": "com.kalaiselvan_palanisamy.petrolbunkfinder"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDvbbjJnDmuZmXbtBUdQXRD3GTF8KjD6Us"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

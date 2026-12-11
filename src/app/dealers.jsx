@@ -8,10 +8,12 @@ import {
     FlatList, Linking,
     RefreshControl, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DealerEditSheet from "../components/Dealers/DealerEditSheet";
 import DealerVisitModal from "../components/Dealers/DealerVisitModal";
 import StripCard from "../components/StripCard";
 import { COLORS } from "../constants/theme";
+import { useAttendance } from "../context/AttendanceContext";
 import { useAuth } from "../context/AuthContext";
 import { useLocation } from "../hooks/useLocation";
 import apiurl from "../services/apiendpoint";
@@ -31,6 +33,7 @@ const HEADER_OPTIONS = {
 
 export default function DealersScreen() {
     const { token } = useAuth();
+    const { ensureCheckedIn } = useAttendance();
     const router = useRouter();
 
     const [search, setSearch] = useState("");
@@ -253,7 +256,7 @@ export default function DealersScreen() {
                         </TouchableOpacity>
                         <TouchableOpacity
                             className="bg-green-100 p-2 rounded-lg"
-                            onPress={() => setVisitDealer(item)}
+                            onPress={async () => { if (await ensureCheckedIn()) setVisitDealer(item); }}
                             activeOpacity={0.7}
                         >
                             <Ionicons name="checkmark-done" size={16} color="#059669" />
@@ -263,6 +266,7 @@ export default function DealersScreen() {
             </StripCard>
         );
     };
+    const insets = useSafeAreaInsets();
 
     return (
         <>
@@ -311,7 +315,7 @@ export default function DealersScreen() {
                             data={dealers}
                             keyExtractor={(item, idx) => `${item._id}-${idx}`}
                             renderItem={renderCard}
-                            contentContainerStyle={{ padding: 16 }}
+                            contentContainerStyle={{ padding: 16, paddingBottom: 16 + insets.bottom }}
                             keyboardShouldPersistTaps="handled"
                             refreshControl={
                                 <RefreshControl

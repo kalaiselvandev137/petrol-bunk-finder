@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import CalendarModal from '../../components/CalendarModal';
 import StripCard from '../../components/StripCard';
 import { BUTTON_SHADOW, COLORS, GLASS, SOFT_SHADOW } from '../../constants/theme';
+import { useAttendance } from '../../context/AttendanceContext';
 import { useAuth } from '../../context/AuthContext';
 import apiurl from '../../services/apiendpoint';
 import { ViewToggle } from '../MonthlySummary/MonthlyParts';
@@ -164,6 +165,7 @@ function CollectionDetailSheet({ sheetRef, item, token, onSaved }) {
   const [remarks, setRemarks] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const { ensureCheckedIn, handleServerBlock } = useAttendance();
 
   const snapPoints = useMemo(() => ['85%'], []);
 
@@ -189,6 +191,7 @@ function CollectionDetailSheet({ sheetRef, item, token, onSaved }) {
 
   const handleSave = async () => {
     Keyboard.dismiss();
+    if (!(await ensureCheckedIn())) return; // must be checked in before updating DPD
     setSaving(true);
     setSaveError(null);
     try {
@@ -224,6 +227,11 @@ function CollectionDetailSheet({ sheetRef, item, token, onSaved }) {
           }
         }),
       });
+      if (res.status === 428) {
+        const blocked = await res.json().catch(() => ({}));
+        await handleServerBlock(blocked.code, blocked.message);
+        return;
+      }
       const json = await res.json();
       if (!res.ok || json.success === false) {
         throw new Error(json.message || 'Update failed');

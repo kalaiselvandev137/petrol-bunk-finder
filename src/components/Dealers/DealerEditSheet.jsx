@@ -7,7 +7,9 @@ import BottomSheet, {
 import * as Location from "expo-location";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Keyboard, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BUTTON_SHADOW, COLORS } from "../../constants/theme";
+import { useAttendance } from "../../context/AttendanceContext";
 import apiurl from "../../services/apiendpoint";
 
 const STATUS_OPTIONS = ["Active", "Inactive"];
@@ -60,6 +62,7 @@ function Field({ label, children }) {
 // ---- main component ----------------------------------------------------------
 
 export default function DealerEditSheet({ sheetRef, item, token, onSaved }) {
+    const { ensureCheckedIn, handleServerBlock } = useAttendance();
     const [mobile, setMobile] = useState("");
     const [status, setStatus] = useState("Active");
     const [locality, setLocality] = useState("");
@@ -142,6 +145,7 @@ export default function DealerEditSheet({ sheetRef, item, token, onSaved }) {
     const handleSave = async () => {
         Keyboard.dismiss();
         setSaveError(null);
+        if (!(await ensureCheckedIn())) return; // must be checked in before editing a dealer
 
         if (mobile && !/^\d{10}$/.test(mobile)) {
             setSaveError("Enter a valid 10 digit mobile number.");
@@ -166,6 +170,11 @@ export default function DealerEditSheet({ sheetRef, item, token, onSaved }) {
                 },
                 body: JSON.stringify({ _id: item._id, ...updated })
             });
+            if (res.status === 428) {
+                const blocked = await res.json().catch(() => ({}));
+                await handleServerBlock(blocked.code, blocked.message);
+                return;
+            }
             const json = await res.json();
             if (!res.ok || json.success === false) {
                 throw new Error(json.message || "Update failed");
@@ -178,6 +187,8 @@ export default function DealerEditSheet({ sheetRef, item, token, onSaved }) {
             setSaving(false);
         }
     };
+
+    const insets = useSafeAreaInsets();
 
     return (
         <BottomSheet
@@ -192,7 +203,7 @@ export default function DealerEditSheet({ sheetRef, item, token, onSaved }) {
             handleIndicatorStyle={{ backgroundColor: "#C5D0E3", width: 40 }}
         >
             <BottomSheetScrollView
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
+                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 + insets.bottom }}
                 keyboardShouldPersistTaps="handled"
             >
                 {item && (

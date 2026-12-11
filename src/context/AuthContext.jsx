@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useContext, useEffect, useState } from "react";
 import apiurl from "../services/apiendpoint";
 import { stopLocationTask } from "../services/locationTask";
+import { unregisterPush } from "../services/pushNotifications";
 import { endTrackingSession } from "../services/trackingApi";
 
 const AuthContext = createContext(null);
@@ -75,6 +76,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    await unregisterPush(token); // stop check-in reminders for this phone while the token is still valid
     try {
       await stopLocationTask();
       await endTrackingSession(); // uploads leftovers + closes the session while the token is still valid

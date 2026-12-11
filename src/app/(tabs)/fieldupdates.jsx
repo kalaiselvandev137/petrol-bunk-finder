@@ -9,6 +9,7 @@ import CalendarModal from '../../components/CalendarModal';
 import AddFieldUpdateModal from '../../components/FieldUpdates/Addfieldupdatemodal';
 import StripCard from '../../components/StripCard';
 import { COLORS, GLASS } from '../../constants/theme';
+import { useAttendance } from '../../context/AttendanceContext';
 import { useAuth } from '../../context/AuthContext';
 import apiurl from '../../services/apiendpoint';
 
@@ -175,6 +176,7 @@ export default function FieldUpdates() {
   const [showPicker, setShowPicker] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const { token } = useAuth();
+  const { ensureCheckedIn } = useAttendance();
   const requestSeq = useRef(0);
   const debounceRef = useRef(null);
   const firstSearchRun = useRef(true);
@@ -291,7 +293,7 @@ export default function FieldUpdates() {
             )}
             <TouchableOpacity
               className="flex-row items-center bg-[#00E0C6] px-3 py-1.5 rounded-full"
-              onPress={() => setShowAdd(true)}
+              onPress={async () => { if (await ensureCheckedIn()) setShowAdd(true); }}
               activeOpacity={0.85}
             >
               <Ionicons name="add" size={16} color={COLORS.navy} />

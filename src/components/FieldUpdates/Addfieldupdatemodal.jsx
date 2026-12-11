@@ -7,9 +7,10 @@ import {
   ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Modal, Platform,
   ScrollView, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import { BUTTON_SHADOW, COLORS } from '../../constants/theme';
+import { useAttendance } from '../../context/AttendanceContext';
 import { useAuth } from '../../context/AuthContext';
 import apiurl from '../../services/apiendpoint';
 
@@ -87,6 +88,7 @@ function Input({ icon, readOnly, multiline, ...props }) {
 
 export default function AddFieldUpdateModal({ visible, onClose, onSaved }) {
   const { token, user } = useAuth();
+  const { ensureCheckedIn, handleServerBlock } = useAttendance();
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [coords, setCoords] = useState(null);
@@ -242,6 +244,7 @@ const takePhoto = async () => {
 
   const handleSave = async () => {
     Keyboard.dismiss();
+    if (!(await ensureCheckedIn())) return; // must be checked in before adding a field update
     const msg = validate();
     if (msg) {
       setError(msg);
@@ -268,8 +271,9 @@ const takePhoto = async () => {
       fd.append('Dealer_Name', form.Dealer_Name.trim());
       fd.append('Dealer_Contact', form.Dealer_Contact);
       fd.append('Visit_Notes', form.Visit_Notes.trim());
-      // fd.append('latitude', String(coords.latitude));
-      // fd.append('longitude', String(coords.longitude)); 
+      fd.append('GPS_Latitude', String(coords.latitude));
+      fd.append('GPS_Longitude', String(coords.longitude)); 
+      fd.append('GPS_Timestamp', new Date().toISOString());
       const visitImageFile = new File(image.uri);
       fd.append('Visit_Image', visitImageFile, image.fileName || `visit_${Date.now()}.jpg`);
 
@@ -279,6 +283,11 @@ const takePhoto = async () => {
         headers: { Authorization: `Bearer ${token}` },
         body: fd,
       });
+      if (res.status === 428) {
+        const blocked = await res.json().catch(() => ({}));
+        await handleServerBlock(blocked.code, blocked.message);
+        return;
+      }
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json.success === false) throw new Error(json.message || 'Save failed');
 
@@ -291,6 +300,8 @@ const takePhoto = async () => {
       setSaving(false);
     }
   };
+
+  const insets = useSafeAreaInsets();
 
   // ---- render -------------------------------------------------------------
 
@@ -321,7 +332,7 @@ const takePhoto = async () => {
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <ScrollView
-            contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+            contentContainerStyle={{ padding: 20, paddingBottom: 40 + insets.bottom }}
             keyboardShouldPersistTaps="handled"
           >
             {locLoading && (

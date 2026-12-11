@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Pressable, RefreshControl, StatusBar, Text, TouchableOpacity, View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CalendarModal from '../components/CalendarModal';
 import StripCard from '../components/StripCard';
 import { COLORS, GLASS, SOFT_SHADOW } from '../constants/theme';
@@ -215,6 +216,7 @@ export default function SalesScreen() {
     setSelectedDate(picked);
     setShowPicker(false);
   };
+  const insets = useSafeAreaInsets()
 
   return (
     <>
@@ -305,7 +307,7 @@ export default function SalesScreen() {
               data={visits}
               keyExtractor={(item, idx) => item._id || `${item.Dealer_ID}-${idx}`}
               renderItem={({ item }) => <VisitCard item={item} />}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 + insets.bottom }}
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}

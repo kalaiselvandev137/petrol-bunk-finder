@@ -4,12 +4,13 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Modal, Platform,
-    ScrollView, StatusBar, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Modal, Platform,
+  ScrollView, StatusBar, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BUTTON_SHADOW, COLORS, GLASS, SOFT_SHADOW } from '../../constants/theme';
 import { VISIT_OUTCOMES } from '../../constants/visitOutcomes';
+import { useAttendance } from '../../context/AttendanceContext';
 import { useAuth } from '../../context/AuthContext';
 import apiurl from '../../services/apiendpoint';
 
@@ -65,6 +66,7 @@ function Field({ label, children }) {
 
 export default function DealerVisitModal({ visible, dealer, onClose, onSaved }) {
   const { token, user } = useAuth();
+  const { ensureCheckedIn, handleServerBlock } = useAttendance();
 
   const [outcome, setOutcome] = useState('');
   const [followUpDays, setFollowUpDays] = useState(null);
@@ -135,6 +137,7 @@ export default function DealerVisitModal({ visible, dealer, onClose, onSaved }) 
 
   const handleSave = async () => {
     Keyboard.dismiss();
+    if (!(await ensureCheckedIn())) return; // must be checked in before logging a visit
     const msg = validate();
     if (msg) {
       setError(msg);
@@ -170,6 +173,11 @@ export default function DealerVisitModal({ visible, dealer, onClose, onSaved }) 
         headers: { Authorization: `Bearer ${token}` },
         body: fd,
       });
+      if (res.status === 428) {
+        const blocked = await res.json().catch(() => ({}));
+        await handleServerBlock(blocked.code, blocked.message);
+        return;
+      }
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json.success === false) throw new Error(json.message || 'Save failed');
 
@@ -205,6 +213,8 @@ export default function DealerVisitModal({ visible, dealer, onClose, onSaved }) 
     ? `You are at the dealer (${formatDistance(distance)} away)`
     : `You are ${formatDistance(distance)} from the dealer`;
 
+  const insets = useSafeAreaInsets();
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView className="flex-1 bg-[#0B2559]" edges={['top']}>
@@ -232,7 +242,7 @@ export default function DealerVisitModal({ visible, dealer, onClose, onSaved }) 
         <View className="flex-1 bg-[#F4F7FB] rounded-t-[28px] overflow-hidden">
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <ScrollView
-              contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+              contentContainerStyle={{ padding: 20, paddingBottom: 40 + insets.bottom }}
               keyboardShouldPersistTaps="handled"
             >
               {/* Location check */}

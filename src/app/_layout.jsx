@@ -1,22 +1,27 @@
 
+import * as Notifications from 'expo-notifications';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../../global.css';
+import LocationGate from '../components/Location/LocationGate';
 import TrackingConsentModal from '../components/Tracking/TrackingConsentModal';
 import UpdateGate from '../components/Update/UpdateGate';
 import { AttendanceProvider, useAttendance } from '../context/AttendanceContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
+import { SocketProvider } from '../context/SocketContext';
 import { useAutoTracking } from '../hooks/useAutoTracking';
+import { useLocationAccess } from '../hooks/useLocationAccess';
 import '../services/locationTask';
+import { registerForPush } from '../services/pushNotifications';
 import {
   apiGetTrackingConsent,
   apiSaveTrackingConsent,
 } from '../services/trackingApi';
 
 // Tracking consent and automatic tracking
-function TrackingGate() {
+function TrackingGate({ locationOk }) {
   const { user, token } = useAuth();
   const { checkedIn } = useAttendance();
   const [consent, setConsent] = useState(null);
@@ -51,17 +56,45 @@ function TrackingGate() {
 
   return (
     <TrackingConsentModal
-      visible={!!user && consent === false && !declined}
+      visible={!!user && consent === false && !declined && locationOk}
       onAccept={accept}
       onDecline={() => setDeclined(true)}
     />
   );
 }
 
+// Registers this phone for the dashboard-controlled "time to check in" reminders
+function PushGate() {
+  const { user, token } = useAuth();
+  const router = useRouter();
+  const isSalesman = !!user && (!user.Role || user.Role === 'Sales_Man');
+
+  useEffect(() => {
+    if (isSalesman && token) registerForPush(token);
+  }, [isSalesman, token]);
+
+  // tapping a reminder opens Home, where the Check-in button is
+  useEffect(() => {
+    if (!isSalesman) return;
+    const open = (resp) => {
+      if (resp?.notification?.request?.content?.data?.type === 'checkin-reminder') router.navigate('/');
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    Notifications.getLastNotificationResponseAsync().then(open).catch(() => {});
+    return () => sub.remove();
+  }, [isSalesman]);
+
+  return null;
+}
+
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+
+  // Location access is mandatory for salesmen: the app is blocked until it is fully allowed
+  const isSalesman = !!user && (!user.Role || user.Role === 'Sales_Man');
+  const access = useLocationAccess(isSalesman);
 
   useEffect(() => {
     if (isLoading) return;
@@ -106,7 +139,9 @@ function RootLayoutNav() {
           }}
         />
       </Stack>
-      {!isLoading && <TrackingGate />}
+      {!isLoading && <TrackingGate locationOk={!isSalesman || !access.problem} />}
+      {!isLoading && <PushGate />}
+      {!isLoading && isSalesman && !access.checking && <LocationGate access={access} />}
     </GestureHandlerRootView>
   );
 }
@@ -114,9 +149,11 @@ function RootLayoutNav() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <AttendanceProvider>
-        <RootLayoutNav />
-      </AttendanceProvider>
+      <SocketProvider>
+        <AttendanceProvider>
+          <RootLayoutNav />
+        </AttendanceProvider>
+      </SocketProvider>
     </AuthProvider>
   );
 }

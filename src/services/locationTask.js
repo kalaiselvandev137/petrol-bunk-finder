@@ -53,9 +53,9 @@ export async function startLocationTask() {
     pausesUpdatesAutomatically: false,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: 'Petrol Maps',
-      notificationBody: 'Location is being shared with your company while you are checked in',
-      notificationColor: '#2563EB',
+      notificationTitle: 'Checkin Successful',
+      notificationBody: 'Make sure to check out when you are done.',
+      // notificationColor: '#2563EB',
     },
   });
 }

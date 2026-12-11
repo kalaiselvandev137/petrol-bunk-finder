@@ -1,11 +1,13 @@
 import * as FileSystem from 'expo-file-system/legacy'; // SDK 53 or older: 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import apiurl from '../services/apiendpoint';
 import { isAttendanceActiveToday, setAttendanceActive } from '../services/attendanceState';
 import { stopLocationTask } from '../services/locationTask';
+import { clearDeliveredReminders } from '../services/pushNotifications';
 import { endTrackingSession, istDate } from '../services/trackingApi';
 import { useAuth } from './AuthContext';
 
@@ -30,9 +32,21 @@ async function api(path, token, { method = 'GET', body } = {}) {
 const withTimeout = (p, ms) =>
   Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
+// Messages shown when a task is blocked
+const BLOCK_COPY = {
+  CHECKIN_REQUIRED: ['Check-in required', 'Please check in first. You can update DPD, field updates and dealers only after checking in.'],
+  CHECKED_OUT: ['Already checked out', 'You have checked out for today, so this task is locked.'],
+  ON_LEAVE: ['You are on leave', 'You are marked on leave today.'],
+};
+
 export function AttendanceProvider({ children }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  // same rule as the server: only Sales_Man is held to the check-in rule
+  const mustCheckIn = !user?.Role || user.Role === 'Sales_Man';
+  const [policy, setPolicy] = useState({ enforceCheckIn: true, blockAfterCheckOut: false });
   const [record, setRecord] = useState(null);
+  // gate.blocked = forgot to check out on an earlier day → must "Request check-in" first
+  const [gate, setGate] = useState(null);
   const [localActive, setLocalActive] = useState(false); // fallback when offline
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -48,11 +62,16 @@ export function AttendanceProvider({ children }) {
       const json = await api('/apigetmyattendancetoday', token);
       const rec = json.attendance || null;
       const active = !!rec?.checkInAt && !rec?.checkOutAt;
+      const pol = json.policy ? { ...json.policy } : null;
       setRecord(rec);
+      setGate(json.gate || null);
+      if (pol) setPolicy(pol);
       setLocalActive(active);
       await setAttendanceActive(active);
+      return { rec, policy: pol };
     } catch {
       setLocalActive(await isAttendanceActiveToday()); // offline: trust this phone
+      return null;
     } finally {
       setLoading(false);
     }
@@ -61,6 +80,7 @@ export function AttendanceProvider({ children }) {
   useEffect(() => {
     if (!token) {
       setRecord(null);
+      setGate(null);
       setLocalActive(false);
       setLoading(false);
       return;
@@ -72,6 +92,50 @@ export function AttendanceProvider({ children }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
     return () => sub.remove();
+  }, [refresh]);
+
+  // Why is a task blocked right now? null = allowed.
+  const blockReason = (rec, pol) => {
+    if (!mustCheckIn || pol.enforceCheckIn === false) return null;
+    if ((rec?.status || '').toLowerCase().startsWith('leave')) return 'ON_LEAVE';
+    if (!rec?.checkInAt) return 'CHECKIN_REQUIRED';
+    if (rec.checkOutAt && pol.blockAfterCheckOut) return 'CHECKED_OUT';
+    return null;
+  };
+
+  const showBlocked = (code, message) => {
+    const [title, text] = BLOCK_COPY[code] || BLOCK_COPY.CHECKIN_REQUIRED;
+    Alert.alert(title, message || text, [
+      { text: 'Cancel', style: 'cancel' },
+      ...(code === 'CHECKIN_REQUIRED' ? [{ text: 'Go to check-in', onPress: () => router.navigate('/') }] : []),
+    ]);
+  };
+
+  /**
+   * Call before any task is done (DPD update, field update, dealer edit / visit ...):
+   *   if (!(await ensureCheckedIn())) return;
+   * Shows the "Check in first" alert and returns false when the task must not go ahead.
+   */
+  const ensureCheckedIn = useCallback(async () => {
+    let code = blockReason(attendance, policy);
+    if (!code) return true;
+    // they may have checked in from the web / another phone: confirm with the server before blocking
+    const fresh = await refresh();
+    if (fresh) {
+      const rec = fresh.rec && fresh.rec.date === istDate() ? fresh.rec : null;
+      code = blockReason(rec, fresh.policy || policy);
+    } else if (localActive && code === 'CHECKIN_REQUIRED') {
+      code = null; // offline and this phone knows they checked in
+    }
+    if (!code) return true;
+    showBlocked(code);
+    return false;
+  }, [attendance, policy, localActive, refresh, mustCheckIn]);
+
+  // The server said no (428) even though the app thought it was fine: sync up and tell them
+  const handleServerBlock = useCallback(async (code, message) => {
+    await refresh();
+    showBlocked(code || 'CHECKIN_REQUIRED', message);
   }, [refresh]);
 
 const checkIn = async () => {
@@ -120,12 +184,14 @@ const checkIn = async () => {
     let json = {};
     try { json = JSON.parse(res.body); } catch {}
     if (res.status < 200 || res.status >= 300 || json.success === false) {
+      if (json.code === 'CHECKOUT_MISSING') refresh(); // switch the card to "Request check-in"
       throw new Error(json.message || `Check-in failed (${res.status})`);
     }
 
     await setAttendanceActive(true);
     setLocalActive(true);
     setRecord(json.attendance);
+    clearDeliveredReminders(); // remove the "time to check in" notifications
   } finally {
     setBusy(false);
   }
@@ -164,9 +230,20 @@ const checkIn = async () => {
     }
   };
 
+  // Forgot yesterday's check-out: send both times, the top role approves on the web dashboard.
+  // Once approved the check-out is saved and check-in works again, stamped with `checkIn`.
+  const requestCheckIn = async ({ prevCheckOut, checkIn: checkInTime, reason }) => {
+    const json = await api('/apirequestcheckin', token, {
+      method: 'POST',
+      body: { prevCheckOut, checkIn: checkInTime, reason },
+    });
+    await refresh();
+    return json;
+  };
+
   return (
     <AttendanceContext.Provider
-      value={{ attendance, checkedIn, onLeave, loading, busy, refresh, checkIn, checkOut }}
+      value={{ attendance, gate, checkedIn, onLeave, loading, busy, refresh, checkIn, checkOut, requestCheckIn, ensureCheckedIn, handleServerBlock }}
     >
       {children}
     </AttendanceContext.Provider>
