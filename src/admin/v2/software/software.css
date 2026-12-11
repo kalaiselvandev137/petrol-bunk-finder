@@ -1,0 +1,99 @@
+/* ─────────────────────────────────────────────
+   v2.1 — Workspace components in the SAME look as the
+   rest of the dashboard (white cards, slate text, soft chips).
+   The class names are kept so the pages didn't need rewriting.
+   ───────────────────────────────────────────── */
+.sw {
+  --ink: var(--color-slate-900);
+  --line: var(--color-slate-200);
+  --paper: var(--surface);
+  --wash: var(--color-slate-50);
+  --sun: #f59e0b;
+  --pink: #db2777;
+  --grape: #7c3aed;
+  --sky: #0284c7;
+  --mint: #16a34a;
+  --coral: #dc2626;
+  color: var(--ink);
+}
+
+/* cards */
+.sw .stk {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.sw .stk-sm {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sw .stk-hover { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.sw .stk-hover:hover { border-color: var(--color-indigo-200); box-shadow: 0 6px 16px color-mix(in oklab, var(--brand) 10%, transparent); }
+
+/* buttons */
+.sw .stk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #fff;
+  background: var(--color-indigo-600);
+  border: 1px solid var(--color-indigo-600);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--brand) 25%, transparent);
+  transition: background-color 0.15s ease;
+}
+.sw .stk-btn:hover { background: var(--color-indigo-700); }
+.sw .stk-btn:disabled { opacity: 0.5; pointer-events: none; }
+.sw .stk-btn.ghost { background: var(--surface); color: var(--color-slate-700); border-color: var(--line); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
+.sw .stk-btn.ghost:hover { background: var(--color-slate-50); }
+.sw .stk-btn.dark { background: var(--color-indigo-600); color: #fff; }
+.sw .stk-btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+.sw .stk-btn.success { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+/* chips — colour comes inline, this softens it into a tint */
+.sw .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--color-slate-800) !important;
+  border: 1px solid color-mix(in oklab, var(--color-slate-900) 6%, transparent);
+  background-image: linear-gradient(color-mix(in oklab, var(--surface) 82%, transparent), color-mix(in oklab, var(--surface) 82%, transparent)) !important;
+}
+
+/* page title */
+.sw .sticker-title {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--color-slate-900);
+}
+
+/* kanban drop target */
+.sw .col-drop { transition: background-color 0.15s ease, outline-color 0.15s ease; outline: 2px dashed transparent; outline-offset: -4px; }
+.sw .col-drop.over { background: var(--color-indigo-50); outline-color: var(--color-indigo-500); }
+
+/* progress bar */
+.sw .bar { height: 6px; border-radius: 999px; overflow: hidden; background: var(--color-slate-100); }
+.sw .bar > span { display: block; height: 100%; border-radius: 999px; }
+
+.sw input:focus-visible, .sw select:focus-visible, .sw textarea:focus-visible, .sw button:focus-visible {
+  outline: 2px solid var(--color-indigo-500);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw .stk-hover, .sw .stk-btn, .sw .col-drop { transition: none; }
+}
