@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/fav.jpeg" />
+    <!-- <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/uicons-regular-rounded/css/uicons-regular-rounded.css"> -->
+   <link 
+  rel="stylesheet" 
+  href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" 
+  
+/>
+<link rel='stylesheet' href='https://cdn-uicons.flaticon.com/3.0.0/uicons-solid-rounded/css/uicons-solid-rounded.css'>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Petromoney</title>
+    <script>
+      // apply saved theme before React loads (no white flash in dark mode)
+      try {
+        var t = JSON.parse(localStorage.getItem('pm.theme') || '{}');
+        var dark = t.mode === 'dark' || (t.mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        if (t.brand) document.documentElement.style.setProperty('--brand', t.brand);
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

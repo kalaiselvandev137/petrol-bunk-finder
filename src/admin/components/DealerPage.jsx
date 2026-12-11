@@ -1,0 +1,215 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import Pagination from '../shared/utils/Pagination';
+import { saveemployees, updateemployees, deleteemployees } from '../shared/services/apiemployee/apiemployee';
+import toast from 'react-hot-toast';
+import DealerHeader from '../shared/components/Dealers/DealerHeader';
+import DealerAddandEditForm from '../shared/components/Dealers/DealerAddandEditForm';
+import DealerTable from '../shared/components/Dealers/DealerTable';
+import { getalldealers } from '../shared/services/apidealers/apidealers';
+
+export default function DealerPage() {
+  const [loading, setLoading] = useState(false);
+  const [formdata, setFormdata] = useState({});
+  const [visible, setVisible] = useState(false);
+  const [first, setFirst] = useState(0);
+  const [rows, setRows] = useState(10);
+  const [tabledata, setTabledata] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [globalfilter, setglobalfilter] = useState('');
+  const [imageDataUrl, setImageDataUrl] = useState(null);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [totalLength, setTotalLength] = useState(0);
+
+  let isMounted = true;
+
+  const getemployees = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await getalldealers({ first, rows, globalfilter });
+      setTabledata(res?.resdata || []);
+      setTotalLength(res?.totallength || 0);
+    } catch (error) {
+      console.error('Error fetching data:', error);
+      setTabledata([]);
+      setTotalLength(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [first, rows, globalfilter]);
+
+  useEffect(() => {
+    if (isMounted) {
+      getemployees();
+    }
+    return () => (isMounted = false);
+  }, [first, rows, globalfilter]);
+
+  // Update pagination when page changes
+  useEffect(() => {
+    setFirst((currentPage - 1) * rowsPerPage);
+    setRows(rowsPerPage);
+  }, [currentPage, rowsPerPage]);
+
+    const handlechange = (e) => {
+        if (e.target.name === "Image" && e.target.files) {
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            reader.onload = function(eve) {
+                setImageDataUrl(eve.target.result); 
+            };
+            reader.readAsDataURL(file);
+            setFormdata({...formdata, [e.target.name]: file});
+        } else {
+            setFormdata({...formdata, [e.target.name]: e.target.value});
+        }
+    };
+    
+
+  const handleRowsPerPageChange = useCallback((rows) => {
+    setRowsPerPage(rows);
+    setCurrentPage(1);
+  }, []);
+
+  const handleExport = () => {
+    try {
+      // Create CSV content from employees data
+      const headers = ['S.No', 'First Name', 'Last Name', 'Email', 'Mobile', 'Role', 'Status'];
+      const csvRows = [headers.join(',')];
+      
+      tabledata.forEach((emp, index) => {
+        const row = [
+          index + 1,
+          emp.First_Name,
+          emp.Last_Name,
+          emp.Email,
+          emp.Mobilenumber,
+          emp.Role,
+          emp.Status
+        ];
+        csvRows.push(row.join(','));
+      });
+
+      const csvContent = csvRows.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Employees_${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error exporting:', err);
+      toast.error('Error exporting data');
+    }
+  };
+
+  const handleRefresh = () => {
+    getemployees();
+  };
+
+  const handlesave = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await saveemployees(formdata);
+      toast.success('Successfully saved');
+      getemployees();
+      setVisible(false);
+      setFormdata({});
+    } catch (error) {
+      console.error('Error saving:', error);
+      toast.error('Error saving employee');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const newform = () => {
+    setFormdata({});
+    setVisible(true);
+  };
+
+  const editfrom = (data) => {
+    setFormdata(data);
+    setVisible(true);
+  };
+
+  const handleupdate = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await updateemployees(formdata);
+      toast.success('Successfully updated');
+      getemployees();
+      setVisible(false);
+      setFormdata({});
+    } catch (error) {
+      console.error('Error updating:', error);
+      toast.error('Error updating employee');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handledelete = async (id) => {
+    if (window.confirm('Do you want to delete this record?')) {
+      setLoading(true);
+      try {
+        await deleteemployees(id);
+        toast.success('Successfully deleted');
+        getemployees();
+      } catch (error) {
+        console.error('Error deleting:', error);
+        toast.error('Error deleting employee');
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  return (
+    <>
+      <DealerHeader
+        title="Dealer Management"
+        description="Manage and monitor all Dealer Data"
+        onRefresh={handleRefresh}
+        onExport={handleExport}
+        loading={loading}
+        newform={newform}
+        add_title="Dealer"
+
+      />
+
+      <DealerAddandEditForm
+        visible={visible}
+        setVisible={setVisible}
+        loading={loading}
+        formdata={formdata}
+        setFormdata={setFormdata}
+        handlechange={handlechange}
+        handlesave={handlesave}
+        handleupdate={handleupdate}
+      />
+
+      <DealerTable 
+        title="Dealers"
+        sub_title="dealers"
+        borrowers={tabledata} 
+        loading={loading}
+        onEdit={editfrom}
+        onDelete={handledelete}
+      />
+
+      {totalLength > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalItems={totalLength}
+          itemsPerPage={rowsPerPage}
+          onPageChange={setCurrentPage}
+          onItemsPerPageChange={handleRowsPerPageChange}
+          itemLabel="Dealers"
+        />
+      )}
+    </>
+  );
+}
