@@ -688,8 +688,8 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const CODE_NAMES = { present: "Present", wfh: "Work from home", "on-duty": "On duty", "half-day": "Half day", absent: "Absent", "week-off": "Week off", holiday: "Holiday", lop: "Loss of pay", missing: "No check-in", pending: "Request waiting" };
 const NEW_RULE = (v) => ({ Type: v, Accrual: "disabled", PerMonth: 1, PerQuarter: 3, PerYear: 12, CarryForward: false, MaxCarry: 0, MaxBalance: 0, ProbationMonths: 0, JoinCutoffDay: 15, BlockOverBalance: false, AllowHalfDay: true, Departments: [] });
 const TEMPLATES = [
-  { key: "monthly1", title: "1 leave every month, carried forward", text: "Casual Leave +1 on the 1st of each month. Unused days add up and move into the next year. No other paid leave.",
-    build: (types) => types.map((t) => (t.Value === "casual" ? { ...NEW_RULE(t.Value), Accrual: "monthly", PerMonth: 1, CarryForward: true } : NEW_RULE(t.Value))), order: ["casual"] },
+  { key: "monthly1", title: "1 leave every month, fresh each year", text: "Casual Leave +1 on the 1st of each month. Unused days add up during the year; every new year starts from zero. No other paid leave.",
+    build: (types) => types.map((t) => (t.Value === "casual" ? { ...NEW_RULE(t.Value), Accrual: "monthly", PerMonth: 1, CarryForward: false } : NEW_RULE(t.Value))), order: ["casual"] },
   { key: "india", title: "CL + SL yearly, EL monthly", text: "Casual 12 and Sick 12 given each year (not carried). Earned 1.25 a month, carried up to 30. Common in Indian companies.",
     build: (types) => types.map((t) => ({ ...NEW_RULE(t.Value), ...(t.Value === "casual" ? { Accrual: "yearly", PerYear: 12 } : t.Value === "sick" ? { Accrual: "yearly", PerYear: 12, BlockOverBalance: true } : t.Value === "earned" ? { Accrual: "monthly", PerMonth: 1.25, CarryForward: true, MaxCarry: 30, ProbationMonths: 6 } : {}) })), order: ["casual", "earned"] },
   { key: "quarter", title: "Leave every quarter", text: "Casual Leave +3 at the start of every quarter, carried forward, capped at 12.",
