@@ -71,6 +71,13 @@ import AuditPlanPage from '../v2/audit/AuditPlanPage'
 import PayrollAuditPage from '../v2/audit/PayrollAuditPage'
 import AuditReviewPage from '../v2/audit/AuditReviewPage'
 import AppUpdateManager from '../v2/master/AppUpdateManager'
+import VaultPage from '../v2/vault/VaultPage'
+import VaultLogPage from '../v2/vault/VaultLogPage'
+import ProjectKeysPage from '../v2/vault/ProjectKeysPage'
+import AttendanceControlPage from '../v2/hr/AttendanceControlPage'
+import PurchasesPage from '../v2/vault/PurchasesPage'
+import CodeBackupsPage from '../v2/code/CodeBackups'
+import CodeRepoPage from '../v2/code/CodeRepoPage'
 
 // path → [permission module, page]. Access is decided by the role's permissions,
 // not by hardcoded role names any more.
@@ -148,6 +155,14 @@ const ROUTES = [
   ['master/lookups', 'lookups', <LookupsPage />],
   ['master/activity', 'activity_logs', <ActivityLogPage />],
   ['master/app-update', 'app_update', <AppUpdateManager />],
+  // v2.14 — vault, purchases, code backups
+  ['vault', 'vault', <VaultPage />],
+  ['vault/logs', 'vault_logs', <VaultLogPage />],
+  ['vault/projects', 'project_secrets', <ProjectKeysPage />],
+  ['hr/attendance-control', 'attendance_control', <AttendanceControlPage />],
+  ['purchases', 'purchases', <PurchasesPage />],
+  ['code-backups', 'code_backups', <CodeBackupsPage />],
+  ['code-backups/:id', 'code_backups', <CodeRepoPage />],
 ]
 
 export default function AdminRouter() {

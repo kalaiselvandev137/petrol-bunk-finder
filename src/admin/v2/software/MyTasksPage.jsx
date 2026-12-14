@@ -44,7 +44,7 @@ export default function MyTasksPage() {
     }
   };
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [includeDone]);
-  useEffect(() => { orgApi.people().then((r) => setPeople(r.people || [])).catch(() => {}); }, []);
+  useEffect(() => { orgApi.people({ scope: "mine" }).then((r) => setPeople(r.people || [])).catch(() => {}); }, []);
 
   const teamMembers = useMemo(() => {
     const m = {};

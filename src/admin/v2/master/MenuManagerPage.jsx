@@ -125,7 +125,9 @@ export default function MenuManagerPage() {
                   </td>
                   <td className="px-3 py-2 text-slate-600">{m.Section}</td>
                   <td className="px-3 py-2 text-slate-500 font-mono text-xs">{m.Path}</td>
-                  <td className="px-3 py-2">{m.Module ? <Chip color="#0f766e">{modules.find((x) => x.key === m.Module)?.label || m.Module}</Chip> : <span className="text-slate-400">Everyone</span>}</td>
+                  <td className="px-3 py-2">{!m.Module ? <span className="text-slate-400">Everyone</span>
+                    : modules.length && !modules.some((x) => x.key === m.Module) ? <span title="This module doesn't exist, so no role can be given this item. Edit and pick a module."><Chip color="#dc2626">Unknown: {m.Module}</Chip></span>
+                    : <Chip color="#0f766e">{modules.find((x) => x.key === m.Module)?.label || m.Module}</Chip>}</td>
                   <td className="px-3 py-2">
                     <button disabled={!can("menus", "edit")} onClick={() => toggleStatus(m)} className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900">
                       {m.Status === "Active" ? <><Eye className="w-4 h-4" /> Shown</> : <><EyeOff className="w-4 h-4" /> Hidden</>}

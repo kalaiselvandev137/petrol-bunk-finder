@@ -40,7 +40,7 @@ export default function BugTrackerPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    orgApi.people().then((r) => setPeople(r.people || [])).catch(() => {});
+    orgApi.people({ scope: "mine" }).then((r) => setPeople(r.people || [])).catch(() => {});
     projectApi.list().then((r) => setProjects(r.projects || [])).catch(() => {});
   }, []);
 

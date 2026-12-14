@@ -6,6 +6,7 @@ import { errMsg } from "../../../shared/services/apiv2/http";
 import useLookups from "../../shared/hooks/useLookups";
 import { PageHeader, Btn, StatCard, Panel, Spinner, Empty, Chip, Avatar, inputCls, fullName } from "../common/ui";
 import TaskDrawer from "./TaskDrawer";
+import { useAccess } from "../../../shared/context/AccessContext";
 
 const isDone = (t) => String(t.Status).toLowerCase() === "done" || !!t.CompletedAt;
 const weekStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -39,15 +40,18 @@ export default function TeamWorkloadPage() {
   const [open, setOpen] = useState({});
   const [drawer, setDrawer] = useState(null);
   const [loading, setLoading] = useState(true);
+  const { can } = useAccess();
+  const seeAll = can("tasks", "view_all");
+  const [scope, setScope] = useState(seeAll ? "all" : "team"); // team leads only see their own team
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { setTasks((await taskApi.list(project ? { project } : {})).tasks || []); } catch (e) { toast.error(errMsg(e)); } finally { setLoading(false); }
-  }, [project]);
+    try { setTasks((await taskApi.list({ ...(project ? { project } : {}), scope })).tasks || []); } catch (e) { toast.error(errMsg(e)); } finally { setLoading(false); }
+  }, [project, scope]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     projectApi.list().then((r) => setProjects(r.projects || [])).catch(() => {});
-    orgApi.people().then((r) => setPeople(r.people || [])).catch(() => {});
+    orgApi.people({ scope: "mine" }).then((r) => setPeople(r.people || [])).catch(() => {});
   }, []);
 
   const w0 = useMemo(() => weekStart(new Date()), []);
@@ -81,6 +85,12 @@ export default function TeamWorkloadPage() {
         title="Team Workload"
         subtitle="Who is carrying what over the next four weeks"
         actions={<>
+          {seeAll && (
+            <select value={scope} onChange={(e) => setScope(e.target.value)} className={`${inputCls} !w-auto`}>
+              <option value="team">My team</option>
+              <option value="all">Everyone</option>
+            </select>
+          )}
           <select value={project} onChange={(e) => setProject(e.target.value)} className={`${inputCls} !w-auto max-w-[220px]`}>
             <option value="">All projects</option>
             {projects.map((p) => <option key={p._id} value={p._id}>{p.Name}</option>)}

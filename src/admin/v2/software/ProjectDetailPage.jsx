@@ -4,7 +4,9 @@ import { ArrowLeft, Kanban, List, MessagesSquare, History, Pencil, Trash2, Plus,
 import ProjectFiles from "./ProjectFiles";
 import SprintsTab from "../work/SprintsTab";
 import ReleasesTab from "../work/ReleasesTab";
-import { Zap, Rocket } from "lucide-react";
+import { Zap, Rocket, KeyRound, HardDrive } from "lucide-react";
+import VaultBoard from "../vault/VaultBoard";
+import { CodeRepoList } from "../code/CodeBackups";
 import toast from "react-hot-toast";
 import { projectApi, taskApi } from "../../../shared/services/apiv2/api";
 import { errMsg } from "../../../shared/services/apiv2/http";
@@ -18,7 +20,7 @@ import ChatPanel from "../chat/ChatPanel";
 import { ProgressBar } from "./SoftwareDashboardPage";
 import "./software.css";
 
-const TABS = [["board", "Board", Kanban], ["list", "List", List], ["sprints", "Sprints", Zap], ["files", "Files", FolderOpen], ["releases", "Releases", Rocket], ["chat", "Chat", MessagesSquare], ["activity", "Activity", History], ["team", "Team", Users]];
+const TABS = [["board", "Board", Kanban], ["list", "List", List], ["sprints", "Sprints", Zap], ["files", "Files", FolderOpen], ["releases", "Releases", Rocket], ["chat", "Chat", MessagesSquare], ["activity", "Activity", History], ["team", "Team", Users], ["access", "Access keys", KeyRound, "project_secrets"], ["backups", "Backups", HardDrive, "code_backups"]];
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
@@ -178,7 +180,7 @@ export default function ProjectDetailPage() {
 
         {/* tabs */}
         <div className="px-6 border-t border-slate-100 flex gap-1 overflow-x-auto">
-          {TABS.map(([k, l, I]) => (
+          {TABS.filter(([, , , mod]) => !mod || can(mod, "view")).map(([k, l, I]) => (
             <button key={k} onClick={() => setTab(k)} className={`relative inline-flex items-center gap-2 px-3 py-3.5 text-sm font-medium whitespace-nowrap transition-colors ${tab === k ? "text-indigo-600" : "text-slate-500 hover:text-slate-900"}`}>
               <I className="w-4 h-4" /> {l}
               {counts[k] > 0 && <span className={`text-[11px] px-1.5 rounded-full ${tab === k ? "bg-indigo-50 text-indigo-600" : "bg-slate-100 text-slate-500"}`}>{counts[k]}</span>}
@@ -213,6 +215,8 @@ export default function ProjectDetailPage() {
       )}
 
       {tab === "files" && <ProjectFiles projectId={id} onCount={setDocCount} />}
+      {tab === "access" && can("project_secrets", "view") && <div className="bg-white border border-slate-200/80 rounded-xl p-4"><VaultBoard projectId={id} title="Access keys — FTP, SFTP, servers, AWS, .ppk / .pem files" /></div>}
+      {tab === "backups" && can("code_backups", "view") && <div className="bg-white border border-slate-200/80 rounded-xl p-4"><CodeRepoList projectId={id} /></div>}
       {tab === "sprints" && <SprintsTab projectId={id} tasks={tasks} labelOf={labelOf} colorOf={colorOf} onOpenTask={openTask} onChanged={() => { loadTasks(); loadProject(); }} />}
       {tab === "releases" && <ReleasesTab projectId={id} code={project.Code} />}
 

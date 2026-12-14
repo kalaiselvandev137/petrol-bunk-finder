@@ -1,13 +1,22 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ShieldCheck, Plus, Copy, Trash2, Save, Users, Lock, Search } from "lucide-react";
+import { ShieldCheck, Plus, Copy, Trash2, Save, Users, Lock, Search, AlertTriangle } from "lucide-react";
+import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { rbacApi, orgApi, menuApi } from "../../../shared/services/apiv2/api";
 import { errMsg } from "../../../shared/services/apiv2/http";
 import { useAccess } from "../../../shared/context/AccessContext";
 import { PageHeader, Btn, Field, inputCls, Chip, Spinner, confirmAction } from "../common/ui";
 
-const ACTION_ORDER = ["view", "view_all", "create", "edit", "delete", "approve", "review", "export"];
-const SHORT = { view: "View", view_all: "All data", create: "Add", edit: "Edit", delete: "Delete", approve: "Approve", review: "Review", export: "Export" };
+// Preferred column order. Any new action the server adds (e.g. "close") is shown too.
+const ACTION_ORDER = ["view", "view_all", "create", "edit", "delete", "approve", "review", "close", "export", "view_password"];
+const SHORT = { view: "View", view_all: "All data", create: "Add", edit: "Edit", delete: "Delete", approve: "Approve", review: "Review", close: "Close", export: "Export", view_password: "Passwords" };
+// Sensitive actions are never switched on by "All" / section ticks — tick them one by one.
+// either an action name (any module) or "module:action" — keep in step with SENSITIVE_ACTIONS on the server
+const SENSITIVE = ["view_password", "vault:view_all", "project_secrets:view_all", "code_backups:view_all"];
+const isSens = (mod, a) => SENSITIVE.includes(a) || SENSITIVE.includes(`${mod}:${a}`);
+const bulkActions = (m) => m.actions.filter((a) => !isSens(m.key, a));
+const fullOn = (cur = [], m) => bulkActions(m).every((a) => cur.includes(a));
+const shortLabel = (a) => SHORT[a] || a.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 const blankRole = { Name: "", Key: "", Description: "", Level: 5, BaseAccess: "None", HomePath: "/dashboard/adminhome", Color: "#6366f1", Status: "Active", Department: "", Permissions: [] };
 
@@ -18,6 +27,9 @@ export default function RolesPage() {
   const [actionLabels, setActionLabels] = useState({});
   const [departments, setDepartments] = useState([]);
   const [menus, setMenus] = useState([]);
+  const [allMenus, setAllMenus] = useState([]); // every sidebar item (also hidden ones)
+  const [view, setView] = useState("sidebar"); // sidebar | group
+  const [mq, setMq] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [form, setForm] = useState(blankRole);
   const [loading, setLoading] = useState(true);
@@ -32,7 +44,8 @@ export default function RolesPage() {
       setModules(m.modules || []);
       setActionLabels(m.actionLabels || {});
       setDepartments(d.departments || []);
-      if (can("menus", "view")) menuApi.list().then((x) => setMenus(x.menus || [])).catch(() => {});
+      if (m.menus) { setAllMenus(m.menus); setMenus(m.menus); }
+      else if (can("menus", "view")) menuApi.list().then((x) => { setMenus(x.menus || []); setAllMenus(x.menus || []); }).catch(() => {});
       const pick = (r.roles || []).find((x) => x._id === keepId) || (r.roles || [])[0];
       if (pick) selectRole(pick);
     } catch (e) {
@@ -70,21 +83,57 @@ export default function RolesPage() {
   };
   const toggleRow = (mod) => {
     if (isSuper) return;
-    const all = mod.actions;
-    setPerm(mod.key, (permMap[mod.key] || []).length === all.length ? [] : [...all]);
+    const cur = permMap[mod.key] || [];
+    setPerm(mod.key, fullOn(cur, mod) ? [] : [...new Set([...bulkActions(mod), ...cur.filter((a) => isSens(mod.key, a))])]);
   };
-  const toggleGroup = (group, on) => {
+  const toggleGroup = (mods, on) => {
     if (isSuper) return;
-    let perms = [...(form.Permissions || [])].filter((p) => !modules.find((m) => m.key === p.Module && m.group === group));
-    if (on) perms = [...perms, ...modules.filter((m) => m.group === group).map((m) => ({ Module: m.key, Actions: [...m.actions] }))];
+    const keys = new Set(mods.map((m) => m.key));
+    let perms = [...(form.Permissions || [])].filter((p) => !keys.has(p.Module));
+    if (on) perms = [...perms, ...mods.map((m) => ({ Module: m.key, Actions: [...new Set([...bulkActions(m), ...(permMap[m.key] || []).filter((a) => isSens(m.key, a))])] }))];
     setForm({ ...form, Permissions: perms });
   };
 
-  const groups = useMemo(() => {
-    const g = {};
-    modules.forEach((m) => (g[m.group] = g[m.group] || []).push(m));
-    return g;
+  // every action any module uses, in a stable order
+  const actionCols = useMemo(() => {
+    const used = new Set(modules.flatMap((m) => m.actions || []));
+    return [...ACTION_ORDER.filter((a) => used.has(a)), ...[...used].filter((a) => !ACTION_ORDER.includes(a))];
   }, [modules]);
+
+  // sidebar items that control each module
+  const menusByModule = useMemo(() => {
+    const map = {};
+    allMenus.forEach((m) => { if (m.Module) (map[m.Module] = map[m.Module] || []).push(m); });
+    return map;
+  }, [allMenus]);
+
+  // Rows grouped either like the sidebar (same section + item names) or by module group
+  const groups = useMemo(() => {
+    const g = [];
+    const add = (name, mod) => {
+      let row = g.find((x) => x.name === name);
+      if (!row) g.push((row = { name, mods: [] }));
+      if (!row.mods.includes(mod)) row.mods.push(mod);
+    };
+    if (view === "sidebar" && allMenus.length) {
+      const sorted = [...allMenus].sort((a, b) => (a.Order || 0) - (b.Order || 0));
+      const placed = new Set();
+      sorted.forEach((menu) => {
+        const mod = modules.find((x) => x.key === menu.Module);
+        if (mod && !placed.has(mod.key)) { placed.add(mod.key); add(menu.Section || "General", mod); }
+      });
+      modules.filter((m) => !placed.has(m.key)).forEach((m) => add("Other permissions (no sidebar item)", m));
+    } else {
+      modules.forEach((m) => add(m.group, m));
+    }
+    const term = mq.trim().toLowerCase();
+    if (!term) return g;
+    return g.map((x) => ({ ...x, mods: x.mods.filter((m) => `${m.label} ${m.key} ${x.name} ${(menusByModule[m.key] || []).map((i) => i.Label).join(" ")}`.toLowerCase().includes(term)) })).filter((x) => x.mods.length);
+  }, [modules, allMenus, view, mq, menusByModule]);
+
+  // sidebar items no role can be given (no module → everyone sees it; unknown module → nobody but Super Admin)
+  const looseMenus = useMemo(() => allMenus.filter((m) => !m.Module), [allMenus]);
+  const brokenMenus = useMemo(() => allMenus.filter((m) => m.Module && !modules.some((x) => x.key === m.Module)), [allMenus, modules]);
 
   const save = async () => {
     if (!form.Name.trim()) return toast.error("Role name is required");
@@ -217,48 +266,91 @@ export default function RolesPage() {
 
             {/* Permission matrix */}
             <div className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-semibold text-slate-900">Permissions</h3>
-                {isSuper && <Chip color="#111827">Super Admin always has everything</Chip>}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-semibold text-slate-900">Permissions</h3>
+                  {isSuper && <Chip color="#111827">Super Admin always has everything</Chip>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input value={mq} onChange={(e) => setMq(e.target.value)} placeholder="Find a page or module" className="pl-8 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg outline-none w-52" />
+                  </div>
+                  <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium">
+                    {[["sidebar", "Like sidebar"], ["group", "By module"]].map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setView(k)} className={`px-3 py-1.5 ${view === k ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>{l}</button>
+                    ))}
+                  </div>
+                </div>
               </div>
+
+              {(brokenMenus.length > 0 || looseMenus.length > 0) && (
+                <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-1">
+                  {brokenMenus.length > 0 && (
+                    <div className="flex gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span><b>Hidden from every role except Super Admin</b> — linked to a module that doesn't exist: {brokenMenus.map((m) => `${m.Label} (${m.Module})`).join(", ")}. Pick the right module in <Link to="/dashboard/master/menus" className="underline">Menu Manager</Link>.</span>
+                    </div>
+                  )}
+                  {looseMenus.length > 0 && (
+                    <div className="flex gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span><b>Shown to everyone, can't be controlled here</b> — no module set: {looseMenus.map((m) => m.Label).join(", ")}. Set a module in <Link to="/dashboard/master/menus" className="underline">Menu Manager</Link> to control it per role.</span>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="overflow-x-auto border border-gray-200 rounded-lg">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
                       <th className="text-left font-medium px-3 py-2 min-w-[200px]">Module</th>
-                      {ACTION_ORDER.map((a) => (
-                        <th key={a} className="font-medium px-2 py-2 text-center whitespace-nowrap" title={actionLabels[a]}>{SHORT[a]}</th>
+                      {actionCols.map((a) => (
+                        <th key={a} className="font-medium px-2 py-2 text-center whitespace-nowrap" title={actionLabels[a]}>{shortLabel(a)}</th>
                       ))}
                       <th className="px-2 py-2 text-center font-medium">All</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {Object.entries(groups).map(([group, mods]) => {
-                      const groupOn = mods.every((m) => (permMap[m.key] || []).length === m.actions.length);
+                    {groups.length === 0 && (
+                      <tr><td colSpan={actionCols.length + 2} className="px-3 py-6 text-center text-slate-400">Nothing matches “{mq}”</td></tr>
+                    )}
+                    {groups.map(({ name: group, mods }) => {
+                      const groupOn = mods.every((m) => fullOn(permMap[m.key], m));
                       return (
                         <React.Fragment key={group}>
                           <tr className="bg-slate-100/70">
-                            <td colSpan={ACTION_ORDER.length + 2} className="px-3 py-1.5">
+                            <td colSpan={actionCols.length + 2} className="px-3 py-1.5">
                               <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                                <input type="checkbox" disabled={isSuper} checked={isSuper || groupOn} onChange={(e) => toggleGroup(group, e.target.checked)} />
+                                <input type="checkbox" disabled={isSuper} checked={isSuper || groupOn} onChange={(e) => toggleGroup(mods, e.target.checked)} />
                                 {group}
                               </label>
                             </td>
                           </tr>
                           {mods.map((m) => (
                             <tr key={m.key} className="border-t border-gray-100 hover:bg-slate-50/60">
-                              <td className="px-3 py-2 text-slate-800">{m.label}</td>
-                              {ACTION_ORDER.map((a) => (
+                              <td className="px-3 py-2 text-slate-800">
+                                {(() => {
+                                  const items = (menusByModule[m.key] || []).map((i) => i.Label);
+                                  const title = view === "sidebar" && items.length ? [...new Set(items)].join(" / ") : m.label;
+                                  return (
+                                    <>
+                                      <div>{title}</div>
+                                      {title !== m.label && <div className="text-[11px] text-slate-400">{m.label}</div>}
+                                      {view !== "sidebar" && items.length > 0 && <div className="text-[11px] text-slate-400">Sidebar: {[...new Set(items)].join(", ")}</div>}
+                                    </>
+                                  );
+                                })()}
+                              </td>
+                              {actionCols.map((a) => (
                                 <td key={a} className="text-center px-2 py-2">
                                   {m.actions.includes(a) ? (
-                                    <input type="checkbox" className="w-4 h-4 accent-indigo-600 cursor-pointer" disabled={isSuper} checked={has(m.key, a)} onChange={() => toggle(m.key, a)} />
+                                    <input type="checkbox" className={`w-4 h-4 cursor-pointer ${isSens(m.key, a) ? "accent-red-600" : "accent-indigo-600"}`} title={isSens(m.key, a) ? "Sensitive — not included in All" : undefined} disabled={isSuper} checked={has(m.key, a)} onChange={() => toggle(m.key, a)} />
                                   ) : (
                                     <span className="text-slate-200">·</span>
                                   )}
                                 </td>
                               ))}
                               <td className="text-center px-2 py-2">
-                                <input type="checkbox" className="w-4 h-4 accent-indigo-600 cursor-pointer" disabled={isSuper} checked={isSuper || (permMap[m.key] || []).length === m.actions.length} onChange={() => toggleRow(m)} />
+                                <input type="checkbox" className="w-4 h-4 accent-indigo-600 cursor-pointer" disabled={isSuper} checked={isSuper || fullOn(permMap[m.key], m)} onChange={() => toggleRow(m)} />
                               </td>
                             </tr>
                           ))}

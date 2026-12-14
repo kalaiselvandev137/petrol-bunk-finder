@@ -22,7 +22,7 @@ export default function ProjectFormModal({ open, project, onClose, onSaved }) {
       Members: (project.Members || []).map((m) => m._id || m),
       StartDate: toInputDate(project.StartDate), DueDate: toInputDate(project.DueDate),
     } : { ...blank });
-    Promise.all([orgApi.people(), orgApi.teams()]).then(([p, t]) => { setPeople(p.people || []); setTeams(t.teams || []); }).catch(() => {});
+    Promise.all([orgApi.people({ scope: "mine" }), orgApi.teams({ scope: "mine" })]).then(([p, t]) => { setPeople(p.people || []); setTeams(t.teams || []); }).catch(() => {});
   }, [open, project]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e?.target ? e.target.value : e });

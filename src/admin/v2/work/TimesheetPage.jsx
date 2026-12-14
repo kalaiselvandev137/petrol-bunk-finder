@@ -15,7 +15,7 @@ export default function TimesheetPage() {
   const [employee, setEmployee] = useState("");
   const [people, setPeople] = useState([]);
   const [data, setData] = useState(null);
-  useEffect(() => { if (isTeamLead || can("timesheets", "view_all")) orgApi.people().then((r) => setPeople(r.people)); /* eslint-disable-next-line */ }, []);
+  useEffect(() => { if (isTeamLead || can("timesheets", "view_all")) orgApi.people({ scope: "mine" }).then((r) => setPeople(r.people)); /* eslint-disable-next-line */ }, []);
   useEffect(() => { setData(null); get("/time/sheet", { week: ymd(week), employee: employee || undefined }).then(setData).catch(() => setData({ rows: [], daily: Array(7).fill(0), total: 0 })); }, [week, employee]);
   const days = Array.from({ length: 7 }, (_, i) => new Date(week.getTime() + i * 864e5));
   const shift = (n) => setWeek(new Date(week.getTime() + n * 7 * 864e5));

@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Fingerprint, ChevronLeft, ChevronRight, ScanFace, CheckCircle, XCircle, Clock, AlertTriangle, CalendarCheck, Timer, MapPin, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { attendanceApi } from "../../../shared/services/apiv2/api";
+import { acApi } from "../../../shared/services/apiv2/attendanceControlApi";
 import { errMsg, fileUrl } from "../../../shared/services/apiv2/http";
 import { PageHeader, StatCard, Spinner, Btn, Modal } from "../common/ui";
 import CheckInCard, { useMyAttendance } from "./CheckInCard";
@@ -14,16 +15,22 @@ import VisitButton from "../hrplus/VisitButton";
 
 const monthOf = (d = new Date()) => d.toLocaleDateString("en-CA").slice(0, 7);
 const t = (d) => (d ? new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "—");
-const STATUS = {
-  present: { label: "Present", cls: "bg-emerald-500" },
-  "half-day": { label: "Half day", cls: "bg-amber-400" },
-  leave: { label: "Leave", cls: "bg-sky-500" },
+// v2.18 — the calendar shows exactly what HR sees in Attendance Control (P, CL, LOP, WO, H …)
+const KIND = {
+  present: { label: "Present", box: "bg-emerald-50 border-emerald-200", txt: "text-emerald-700", dot: "bg-emerald-500" },
+  half: { label: "Half day", box: "bg-amber-50 border-amber-200", txt: "text-amber-700", dot: "bg-amber-400" },
+  leave: { label: "Leave", box: "bg-sky-50 border-sky-200", txt: "text-sky-700", dot: "bg-sky-500" },
+  lop: { label: "Loss of pay", box: "bg-rose-50 border-rose-200", txt: "text-rose-700", dot: "bg-rose-500" },
+  absent: { label: "Absent", box: "bg-rose-50 border-rose-200", txt: "text-rose-700", dot: "bg-rose-500" },
+  off: { label: "Week off / holiday", box: "bg-slate-50 border-slate-100", txt: "text-slate-400", dot: "bg-slate-300" },
+  missing: { label: "Not marked", box: "bg-white border-rose-200 border-dashed", txt: "text-rose-400", dot: "bg-white ring-1 ring-rose-300" },
 };
-const keyOf = (s = "") => (/half/i.test(s) ? "half-day" : /leave/i.test(s) ? "leave" : /present/i.test(s) ? "present" : null);
 
 export default function MyAttendancePage() {
   const [month, setMonth] = useState(monthOf());
   const [data, reload] = useMyAttendance(month);
+  const [mine, setMine] = useState(null);
+  useEffect(() => { setMine(null); acApi.mine(month).then(setMine).catch(() => setMine({})); }, [month, data]);
   const [enrolling, setEnrolling] = useState(false);
   const [photo, setPhoto] = useState(null);
   const { can } = useAccess();
@@ -38,7 +45,8 @@ export default function MyAttendancePage() {
   const days = new Date(y, m, 0).getDate();
   const offset = (first.getDay() + 6) % 7;
   const byDate = Object.fromEntries((data.records || []).map((r) => [r.date, r]));
-  const leaveOn = (d) => (data.leaves || []).some((l) => { const a = new Date(l.From); a.setHours(0, 0, 0, 0); const b = new Date(l.To); b.setHours(23, 59, 59); return d >= a && d <= b; });
+  const cells = mine?.row?.cells || {};
+  const T = mine?.row?.totals;
   const shift = (n) => { const x = new Date(y, m - 1 + n, 1); setMonth(monthOf(x)); };
   const S = data.summary || {};
   const fmtMins = (n) => (n ? `${Math.floor(n / 60)}h ${n % 60}m` : "—");
@@ -59,12 +67,31 @@ export default function MyAttendancePage() {
       <CheckInCard data={data} reload={reload} />
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard label="Present" value={S.present || 0} icon={CheckCircle} color="#059669" sub="days this month" />
-        <StatCard label="Half days" value={S.halfDay || 0} icon={Clock} color="#d97706" />
-        <StatCard label="Late check-ins" value={S.late || 0} icon={AlertTriangle} color="#e11d48" />
-        <StatCard label="Leave" value={S.leaveDays || 0} icon={CalendarCheck} color="#0284c7" sub="approved days" />
+        <StatCard label="Present" value={T ? T.P : S.present || 0} icon={CheckCircle} color="#059669" sub="days this month" />
+        <StatCard label="Half days" value={T ? T.HD : S.halfDay || 0} icon={Clock} color="#d97706" />
+        <StatCard label="Leave / LOP" value={T ? `${T.L} / ${T.LOP + T.A}` : S.leaveDays || 0} icon={CalendarCheck} color="#0284c7" sub="days this month" />
+        <StatCard label="Late check-ins" value={T ? T.late : S.late || 0} icon={AlertTriangle} color="#e11d48" />
         <StatCard label="Avg. hours" value={fmtMins(S.avgMinutes)} icon={Timer} color="#4f46e5" sub="per worked day" />
       </div>
+
+      {mine?.balances?.length > 0 && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-5">
+          <h3 className="font-semibold text-slate-900 mb-3">My leave · {mine.yearLabel}</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {mine.balances.map((b) => (
+              <div key={b.Type} className="rounded-xl border border-slate-100 p-3">
+                <p className="text-sm font-medium text-slate-700 flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: b.Color || "#0ea5e9" }} />{b.Label}</p>
+                <div className="grid grid-cols-3 gap-2 mt-2 text-center">
+                  <div><p className="text-xl font-bold text-slate-800">{b.allowance}</p><p className="text-[11px] text-slate-500">Total</p></div>
+                  <div><p className="text-xl font-bold text-rose-600">{b.used}</p><p className="text-[11px] text-slate-500">Taken</p></div>
+                  <div><p className={`text-xl font-bold ${b.remaining > 0 ? "text-emerald-600" : "text-slate-500"}`}>{b.remaining}</p><p className="text-[11px] text-slate-500">Pending</p></div>
+                </div>
+                {(b.carried > 0 || b.pending > 0) && <p className="text-[11px] text-slate-400 mt-1.5">{b.carried > 0 ? `${b.carried} carried from last year` : ""}{b.carried > 0 && b.pending > 0 ? " · " : ""}{b.pending > 0 ? `${b.pending} waiting approval` : ""}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Calendar */}
@@ -83,20 +110,24 @@ export default function MyAttendancePage() {
               const d = new Date(y, m - 1, i + 1);
               const key = d.toLocaleDateString("en-CA");
               const r = byDate[key];
-              const st = r ? keyOf(r.status) : leaveOn(d) ? "leave" : null;
+              const c = cells[key] || {};
+              const k = KIND[c.k];
               const today = key === new Date().toLocaleDateString("en-CA");
               const future = d > new Date();
               return (
                 <button
                   key={key}
                   onClick={() => r && setPhoto(r)}
-                  className={`aspect-square sm:aspect-auto sm:h-16 rounded-xl p-1.5 text-left flex flex-col justify-between transition-colors ${today ? "ring-2 ring-indigo-500" : ""} ${d.getDay() === 0 ? "bg-slate-50" : "bg-white border border-slate-100"} ${r ? "hover:border-indigo-300 cursor-pointer" : "cursor-default"} ${future ? "opacity-40" : ""}`}
+                  title={[k?.label, c.in && `In ${c.in}`, c.out && `Out ${c.out}`, c.late && "Late", c.note].filter(Boolean).join(" · ")}
+                  className={`aspect-square sm:aspect-auto sm:h-16 rounded-xl p-1.5 text-left flex flex-col justify-between transition-colors border ${k ? k.box : "bg-white border-slate-100"} ${today ? "ring-2 ring-indigo-500" : ""} ${r ? "hover:border-indigo-300 cursor-pointer" : "cursor-default"} ${future ? "opacity-40" : ""}`}
                 >
-                  <span className="font-semibold text-slate-700">{i + 1}</span>
-                  {st && (
-                    <span className="flex items-center gap-1">
-                      <span className={`w-2 h-2 rounded-full ${STATUS[st].cls}`} />
-                      <span className="hidden sm:inline truncate text-[10px] text-slate-500">{r?.checkInAt ? t(r.checkInAt) : STATUS[st].label}</span>
+                  <span className="flex items-start justify-between gap-1">
+                    <span className="font-semibold text-slate-700">{i + 1}</span>
+                    {c.c && c.k !== "future" && <span className={`text-[11px] font-bold ${k?.txt || "text-slate-500"}`}>{c.c}</span>}
+                  </span>
+                  {c.k && c.k !== "future" && c.k !== "na" && (
+                    <span className="hidden sm:inline truncate text-[10px] text-slate-500">
+                      {c.in ? `${c.in}${c.out ? `–${c.out}` : ""}${c.late ? " · late" : ""}` : c.pend ? "Request waiting" : k?.label}
                     </span>
                   )}
                 </button>
@@ -104,7 +135,8 @@ export default function MyAttendancePage() {
             })}
           </div>
           <div className="flex flex-wrap gap-4 mt-4 text-xs text-slate-500">
-            {Object.values(STATUS).map((s) => <span key={s.label} className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${s.cls}`} />{s.label}</span>)}
+            {Object.values(KIND).map((s) => <span key={s.label} className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${s.dot}`} />{s.label}</span>)}
+            <span className="text-slate-400">Something wrong? Ask HR, or send a correction request.</span>
           </div>
         </div>
 
@@ -148,11 +180,11 @@ export default function MyAttendancePage() {
             </thead>
             <tbody>
               {[...(data.records || [])].reverse().map((r) => {
-                const st = keyOf(r.status);
+                const c = cells[r.date] || {}; const st = KIND[c.k];
                 return (
                   <tr key={r._id} onClick={() => setPhoto(r)} className="border-t border-slate-100 hover:bg-slate-50/60 cursor-pointer">
                     <td className="px-5 py-3 font-medium text-slate-900">{new Date(r.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</td>
-                    <td className="px-5 py-3">{st && <span className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${STATUS[st].cls}`} />{STATUS[st].label}</span>}{r.late && <span className="ml-2 text-xs text-rose-600">late {r.lateMinutes}m</span>}</td>
+                    <td className="px-5 py-3">{st ? <span className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${st.dot}`} />{c.c && c.c !== st.label ? `${c.c} · ` : ""}{st.label}</span> : <span className="text-slate-500">{r.status}</span>}{r.late && <span className="ml-2 text-xs text-rose-600">late {r.lateMinutes}m</span>}</td>
                     <td className="px-5 py-3">{t(r.checkInAt)}</td>
                     <td className="px-5 py-3">{t(r.checkOutAt)}</td>
                     <td className="px-5 py-3">{fmtMins(r.workMinutes)}</td>
