@@ -212,6 +212,7 @@ export default function DealersScreen() {
                 </View>
 
                 <Text className="text-xs text-[#7A8AA8] mb-2">Lead ID: {item.Lead_ID}</Text>
+                <Text className="text-sm bg-blue-700 p-1 rounded-lg text-white text-center font-semibold mb-2">Standard Comments: {item.Standard_Comments}</Text>
 
                 <View className="flex-row items-center mb-2">
                     <View className="bg-[#E8F0FF] px-2 py-1 rounded-md mr-2">

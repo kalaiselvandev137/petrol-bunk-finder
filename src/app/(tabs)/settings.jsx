@@ -226,8 +226,8 @@ export default function SettingsScreen() {
 
         {/* Footer */}
         <View className="mt-10 items-center">
-          <Text className="text-[#7A8AA8] text-xs">FuelPay | Petrofinance Innovations</Text>
-          <Text className="text-[#9AA9C2] text-[11px] mt-1">Version 1.0.0</Text>
+          <Text className="text-[#7A8AA8] text-xs">FuelPay | Formerly known as Petromoney Innovations</Text>
+          <Text className="text-[#9AA9C2] text-[11px] mt-1">Version 1.0.11</Text>
         </View>
       </ScrollView>
     </SafeAreaView>

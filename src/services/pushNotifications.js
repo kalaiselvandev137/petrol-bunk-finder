@@ -20,12 +20,20 @@ Notifications.setNotificationHandler({
 });
 
 async function post(path, token, body) {
-  const res = await fetch(`${apiurl()}/attendance${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Push registration failed (${res.status})`);
+  // React Native's fetch has no timeout of its own: without this a bad network hangs forever
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`${apiurl()}/attendance${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Push registration failed (${res.status})`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

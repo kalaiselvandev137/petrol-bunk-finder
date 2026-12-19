@@ -137,6 +137,7 @@ export default function MapScreen() {
   const [selectedBrands, setSelectedBrands] = useState([]);
   const [layer, setLayer] = useState('all'); // all | highway | dealers
   const [zoomHint, setZoomHint] = useState(false);
+  const [radiusKm, setRadiusKm] = useState(null); // null = no radius limit
   const [selectedState, setSelectedState] = useState(null);
   const [selectedDistrict, setSelectedDistrict] = useState(null);
   const [areaOpen, setAreaOpen] = useState(false);
@@ -176,6 +177,7 @@ export default function MapScreen() {
 
   const filteredBunks = useMemo(() => {
     const list = allBunks.filter((b) => {
+      if (isAll && radiusKm && origin.coords && !(distanceMeters(origin.coords, getBunkCoords(b)) <= radiusKm * 1000)) return false;
       if (layer === 'highway' && !b.isHighway) return false;
       if (layer === 'dealers' && !b.isDealer) return false;
       if (b.isDealer) {
@@ -200,7 +202,7 @@ export default function MapScreen() {
     // route mode: dealers first, then highway bunks, then the rest
     const rank = (b) => (b.isDealer ? 0 : b.isHighway ? 1 : 2);
     return [...list].sort((a, b) => rank(a) - rank(b));
-  }, [allBunks, layer, selectedBrands, isAll, origin.coords, selectedState, selectedDistrict, queryTerms]);
+  }, [allBunks, layer, selectedBrands, isAll, origin.coords, selectedState, selectedDistrict, queryTerms, radiusKm]);
 
   const dealerCount = useMemo(() => filteredBunks.filter((b) => b.isDealer).length, [filteredBunks]);
   const highwayCount = useMemo(() => filteredBunks.filter((b) => b.isHighway).length, [filteredBunks]);
@@ -340,6 +342,31 @@ export default function MapScreen() {
   );
 
   useEffect(() => () => clearTimeout(searchTimer.current), []);
+
+  // Picking a radius: load bunks around the start point and zoom to the circle
+  const chooseRadius = async (km) => {
+    const next = km === radiusKm ? null : km; // tap again to switch off
+    setRadiusKm(next);
+    if (!next || !origin.coords) return;
+    const latitude = Number(origin.coords.latitude);
+    const longitude = Number(origin.coords.longitude);
+    const dLat = next / 111;
+    const dLng = next / (111 * Math.cos((latitude * Math.PI) / 180));
+    setFitTo({
+      key: Date.now(),
+      coords: [
+        { latitude: latitude + dLat, longitude },
+        { latitude: latitude - dLat, longitude },
+        { latitude, longitude: longitude + dLng },
+        { latitude, longitude: longitude - dLng },
+      ],
+    });
+    try {
+      await searchArea({ latitude, longitude }, next * 1000);
+    } catch (err) {
+      console.warn('Radius search failed:', err.message);
+    }
+  };
 
   /**
    * When user taps a bunk:
@@ -550,6 +577,21 @@ export default function MapScreen() {
               </TouchableOpacity>
             )}
 
+            {isAll &&
+              [2, 5, 10, 25, 50].map((km) => (
+                <TouchableOpacity
+                  key={km}
+                  onPress={() => chooseRadius(km)}
+                  className={`px-3 py-1.5 rounded-full border ${
+                    radiusKm === km ? 'bg-teal-600 border-teal-600' : 'bg-white border-teal-300'
+                  }`}
+                >
+                  <Text className={`text-xs font-semibold ${radiusKm === km ? 'text-white' : 'text-teal-700'}`}>
+                    {km} km
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
             <View className="w-px bg-gray-300 my-1" />
 
             {PETROL_BRANDS.map((brand) => {
@@ -729,6 +771,7 @@ export default function MapScreen() {
           selectedBunkId={selectedBunk?.place_id}
           onRegionChangeComplete={handleRegionChange}
           fitTo={fitTo}
+          radiusKm={isAll ? radiusKm : null}
         />
       )}
 

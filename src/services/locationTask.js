@@ -6,7 +6,7 @@ import { endTrackingSession, enqueuePoints, flushTrackingQueue } from './trackin
 
 export const LOCATION_TASK = 'salesman-location-task';
 
-const MAX_ACCURACY_M = 100;
+const MAX_ACCURACY_M = 50;
 
 export const toPoint = (loc) => ({
   latitude: loc.coords.latitude,
@@ -47,9 +47,9 @@ export const isLocationTaskRunning = () => Location.hasStartedLocationUpdatesAsy
 export async function startLocationTask() {
   if (await isLocationTaskRunning()) return;
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-    accuracy: Location.Accuracy.Balanced,
+    accuracy: Location.Accuracy.High,
     timeInterval: 30000,
-    distanceInterval: 50,
+    distanceInterval: 30,
     pausesUpdatesAutomatically: false,
     showsBackgroundLocationIndicator: true,
     foregroundService: {

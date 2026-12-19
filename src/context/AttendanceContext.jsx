@@ -2,14 +2,16 @@ import * as FileSystem from 'expo-file-system/legacy'; // SDK 53 or older: 'expo
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import apiurl from '../services/apiendpoint';
 import { isAttendanceActiveToday, setAttendanceActive } from '../services/attendanceState';
 import { stopLocationTask } from '../services/locationTask';
 import { clearDeliveredReminders } from '../services/pushNotifications';
+import { checkAuthFailure } from '../services/session';
 import { endTrackingSession, istDate } from '../services/trackingApi';
 import { useAuth } from './AuthContext';
+import { useSocket } from './SocketContext';
 
 // Mount path of attendanceRouter on your server (app.use('/attendance', attendanceRouter))
 const BASE = '/attendance';
@@ -41,6 +43,8 @@ const BLOCK_COPY = {
 
 export function AttendanceProvider({ children }) {
   const { token, user } = useAuth();
+  const { socket, connected, ensureConnected } = useSocket();
+  const lastRefresh = useRef(0);
   // same rule as the server: only Sales_Man is held to the check-in rule
   const mustCheckIn = !user?.Role || user.Role === 'Sales_Man';
   const [policy, setPolicy] = useState({ enforceCheckIn: true, blockAfterCheckOut: false });
@@ -58,6 +62,7 @@ export function AttendanceProvider({ children }) {
 
   const refresh = useCallback(async () => {
     if (!token) return;
+    lastRefresh.current = Date.now();
     try {
       const json = await api('/apigetmyattendancetoday', token);
       const rec = json.attendance || null;
@@ -93,6 +98,22 @@ export function AttendanceProvider({ children }) {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
     return () => sub.remove();
   }, [refresh]);
+
+  // Live updates over the socket, so attendance stays in step with the dashboard:
+  //  • (re)connected → re-sync, because anything that happened while offline was missed
+  //  • a notification about attendance (check-in request approved / rejected / expired) → re-sync
+  useEffect(() => {
+    if (connected && Date.now() - lastRefresh.current > 3000) refresh();
+  }, [connected, refresh]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const onNotify = (n) => {
+      if (String(n?.link || '').includes('my-attendance')) refresh();
+    };
+    socket.on('notify', onNotify);
+    return () => socket.off('notify', onNotify);
+  }, [socket, refresh]);
 
   // Why is a task blocked right now? null = allowed.
   const blockReason = (rec, pol) => {
@@ -140,6 +161,7 @@ export function AttendanceProvider({ children }) {
 
 const checkIn = async () => {
   setBusy(true);
+  ensureConnected(); // make sure the dashboard sees this employee online (don't wait for it)
   try {
     // 1. location (unchanged)
     const perm = await Location.requestForegroundPermissionsAsync();
@@ -184,6 +206,10 @@ const checkIn = async () => {
     let json = {};
     try { json = JSON.parse(res.body); } catch {}
     if (res.status < 200 || res.status >= 300 || json.success === false) {
+      // expired / rejected login: log out cleanly instead of showing "Check-in failed (403)"
+      if (await checkAuthFailure({ status: res.status, body: res.body, token })) {
+        throw new Error('Your session has expired. Please log in again, then check in.');
+      }
       if (json.code === 'CHECKOUT_MISSING') refresh(); // switch the card to "Request check-in"
       throw new Error(json.message || `Check-in failed (${res.status})`);
     }
@@ -199,6 +225,7 @@ const checkIn = async () => {
 
   const checkOut = async () => {
     setBusy(true);
+    ensureConnected();
     try {
       // best-effort location; checking out must work even without GPS
       let point = {};

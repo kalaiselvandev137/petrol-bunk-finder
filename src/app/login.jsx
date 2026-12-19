@@ -22,7 +22,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const { login } = useAuth();
+  const { login, notice, clearNotice } = useAuth();
 
   const handleLogin = async () => {
     setSubmitting(true);
@@ -122,6 +122,17 @@ export default function Login() {
               <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.teal} />
             </View>
           </View>
+
+          {/* Why we are back here: logged out at 12 AM / session expired */}
+          {notice ? (
+            <View className="flex-row items-start bg-[#FFF4D6] border border-[#F5D68A] rounded-2xl px-4 py-3 mb-5">
+              <Ionicons name="time-outline" size={18} color="#9A6B00" style={{ marginTop: 1 }} />
+              <Text className="flex-1 ml-2 text-sm text-[#7A5600]">{notice}</Text>
+              <TouchableOpacity onPress={clearNotice} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Ionicons name="close" size={16} color="#9A6B00" />
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           {/* Email */}
           <Text className="text-sm font-semibold text-[#0B2559] mb-2 ml-1">Email</Text>

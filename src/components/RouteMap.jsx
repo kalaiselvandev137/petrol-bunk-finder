@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Circle, Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { getBunkCoords } from '../constants/bunkUtils';
 import BunkMarker from './BunkMarker';
 
@@ -24,6 +24,7 @@ export default function RouteMap({
   selectedBunkId,
   onRegionChangeComplete,
   fitTo,
+  radiusKm,
 }) {
   const mapRef = useRef(null);
   const [mapType, setMapType] = useState('standard');
@@ -153,6 +154,17 @@ export default function RouteMap({
           mapType={mapType}
           onRegionChangeComplete={handleRegionComplete}
         >
+          {/* Search radius */}
+          {radiusKm > 0 && origin?.coords && (
+            <Circle
+              center={{ latitude: parseFloat(origin.coords.latitude), longitude: parseFloat(origin.coords.longitude) }}
+              radius={radiusKm * 1000}
+              strokeColor="#0D9488"
+              strokeWidth={2}
+              fillColor="rgba(13,148,136,0.08)"
+            />
+          )}
+
           {/* Route polyline */}
           {routeCoords && routeCoords.length > 0 && (
             <Polyline
