@@ -46,6 +46,7 @@ import EmployeeDocsPage from '../v2/hrplus/EmployeeDocsPage'
 import ChecklistsPage from '../v2/hrplus/ChecklistsPage'
 import PerformancePage from '../v2/hrplus/PerformancePage'
 import FieldTrackingPage from '../v2/hrplus/FieldTrackingPage'
+import FuelStationFinderPage from '../v2/operations/FuelStationFinderPage'
 import TimesheetPage from '../v2/work/TimesheetPage'
 import ClientsPage from '../v2/work/ClientsPage'
 import LeadsPage from '../v2/salesplus/LeadsPage'
@@ -137,6 +138,7 @@ const ROUTES = [
   ['hr/checklists', 'checklists', <ChecklistsPage />],
   ['performance', 'performance', <PerformancePage />],
   ['field-tracking', 'field_tracking', <FieldTrackingPage />],
+  ['fuel-finder', 'fuel_finder', <FuelStationFinderPage />],
   ['timesheet', 'timesheets', <TimesheetPage />],
   ['clients', 'clients', <ClientsPage />],
   ['leads', 'leads', <LeadsPage />],

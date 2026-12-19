@@ -3,7 +3,7 @@ import { MapPinned, RefreshCw, Navigation } from "lucide-react";
 import FieldMap from "../../shared/components/Maps/FieldMap";
 import { useSocketEvent } from "../../../shared/context/SocketContext";
 import { PageHeader, Btn, inputCls } from "../common/ui";
-import { getalltrackingsessions,  getsessionpoints, getvisitmarkers, getfieldupdatemarkers } from "../../shared/services/apiadmintracking/trackingService";
+import { getalltrackingsessions,  getsessionpoints, getsnappedroute, getvisitmarkers, getfieldupdatemarkers } from "../../shared/services/apiadmintracking/trackingService";
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -35,6 +35,7 @@ export default function FieldTrackingPage() {
   const [selected, setSelected] = useState(null);
   const [liveOpen, setLiveOpen] = useState(false); // map without a trail: all live staff, dealers, fuel
   const [points, setPoints] = useState([]);
+  const [snap, setSnap] = useState(null); // road-snapped route from the server (null = not loaded / unavailable)
   const [visits, setVisits] = useState([]);
   const [updates, setUpdates] = useState([]);
   const [trailLoading, setTrailLoading] = useState(false);
@@ -75,12 +76,12 @@ export default function FieldTrackingPage() {
 
   // ---- trail + visits for the selected session ----
   const loadTrail = useCallback(async ({ silent = false } = {}) => {
-    if (!selId) { setPoints([]); setVisits([]); setUpdates([]); setTrailError(null); return; }
+    if (!selId) { setPoints([]); setVisits([]); setUpdates([]); setSnap(null); setTrailError(null); return; }
     const mine = ++trailSeq.current;
     if (!silent) setTrailLoading(true);
     try {
       // visits are a bonus layer: if they fail, the trail must still show
-      const [res, visitRes, updateRes] = await Promise.all([
+      const [res, visitRes, updateRes, snapRes] = await Promise.all([
         getsessionpoints({ sessionId: selId }),
         getvisitmarkers({ employeeId: selEmployeeId, date: selDate }).catch((e) => {
           console.error("Error fetching visits:", e);
@@ -90,22 +91,28 @@ export default function FieldTrackingPage() {
           console.error("Error fetching field updates:", e);
           return null;
         }),
+        // the road-snapped line is an upgrade: if it fails, the raw GPS line is still drawn
+        getsnappedroute({ sessionId: selId }).catch((e) => {
+          console.error("Error fetching snapped route:", e);
+          return null;
+        }),
       ]);
       if (mine !== trailSeq.current) return;
       setPoints(res?.resdata || []);
+      setSnap(snapRes);
       if (res?.session) setSelected((cur) => (cur && cur._id === res.session._id ? { ...cur, ...res.session } : cur));
       if (visitRes) setVisits(visitRes.markers || []);
       if (updateRes) setUpdates(updateRes.markers || []);
       setTrailError(null);
     } catch (e) {
       console.error("Error fetching trail:", e);
-      if (mine === trailSeq.current) { setPoints([]); setVisits([]); setUpdates([]); setTrailError(errMsg(e)); }
+      if (mine === trailSeq.current) { setPoints([]); setVisits([]); setUpdates([]); setSnap(null); setTrailError(errMsg(e)); }
     } finally {
       if (mine === trailSeq.current) setTrailLoading(false);
     }
   }, [selId, selEmployeeId, selDate]);
 
-  useEffect(() => { setVisits([]); setUpdates([]); setPoints([]); loadTrail(); }, [loadTrail]);
+  useEffect(() => { setVisits([]); setUpdates([]); setPoints([]); setSnap(null); loadTrail(); }, [loadTrail]);
 
   // live refresh of the trail while the session is active
   const selStatus = selected?.status;
@@ -133,8 +140,8 @@ export default function FieldTrackingPage() {
   useSocketEvent("field:ping", () => { load(); loadTrail({ silent: true }); });
 
   const trail = useMemo(
-    () => (selected ? { session: selected, points, visits, updates, loading: trailLoading, error: trailError } : null),
-    [selected, points, visits, updates, trailLoading, trailError]
+    () => (selected ? { session: selected, points, snap, visits, updates, loading: trailLoading, error: trailError } : null),
+    [selected, points, snap, visits, updates, trailLoading, trailError]
   );
 
   return (

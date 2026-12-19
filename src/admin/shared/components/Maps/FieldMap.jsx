@@ -19,7 +19,9 @@ import { getalldealersformap } from '../../services/apidealers/apidealers';
  *
  * Props
  *   sessions        tracking sessions (from /tracking/apigettrackingsessions) -> live salesmen
- *   trail           { session, points, visits, loading, error } -> draws that trail on this map
+ *   trail           { session, points, snap, visits, loading, error } -> draws that trail on this map
+ *                   snap = road-snapped route from the server; drawn instead of the raw GPS line
+ *                   (with a Snapped / Raw switch) whenever it is available
  *   onSelectSession(session)  called from a salesman's pop-up "Show trail"
  *   onCloseTrail()            called from the trail pill's ×
  *   stops           [{ id, lat, lng, title, subtitle, phone }] numbered stops (route planner)
@@ -135,6 +137,12 @@ function updateInfo(u) {
 const numberPin = (n, color) => circle(28, '#fff', color, String(n), { color: '#fff' });
 const dot = (color, size = 16) => h('div', { width: `${size}px`, height: `${size}px`, borderRadius: '50%', background: color, border: '3px solid #fff', boxShadow: '0 1px 5px rgba(0,0,0,.4)', boxSizing: 'border-box' });
 
+// road-snapped route from the server (+ its newest unsnapped points) as [{ lat, lng }], or null if there is none
+const snapPath = (snap) =>
+  snap?.snapped && snap.path?.length > 1
+    ? [...snap.path, ...(snap.tail || [])].map(([lat, lng]) => ({ lat, lng }))
+    : null;
+
 const row = (label, value, style) => (value ? h('div', { fontSize: '12px', color: '#4B5563', marginTop: '2px', ...style }, label ? `${label}${value}` : value) : null);
 const btn = (text, onClick, bg = '#2563EB') =>
   h('button', { marginTop: '8px', width: '100%', padding: '7px 10px', border: 0, borderRadius: '8px', background: bg, color: '#fff', font: '600 12px system-ui,sans-serif', cursor: 'pointer' }, text, { onclick: onClick });
@@ -220,6 +228,7 @@ export default function FieldMap({
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [dealers, setDealers] = useState([]);
+  const [lineView, setLineView] = useState('snapped'); // trail line: 'snapped' (follows roads) | 'raw' (GPS points joined)
   const [places, setPlaces] = useState(new Map());
   const [view, setView] = useState(null); // { n, s, e, w, zoom }
   const [placesLoading, setPlacesLoading] = useState(false);
@@ -456,8 +465,13 @@ export default function FieldMap({
     const updates = trail.updates || [];
     const add = (o) => { overlaysRef.current.push(o); return o; };
 
+    // snapped route (+ the newest not-yet-snapped points) or, if unavailable / switched off, the raw GPS line
+    const snapLine = snapPath(trail.snap);
+    const noMove = trail.snap?.reason === 'NOT_ENOUGH_POINTS'; // stayed at one place
+    const line = lineView === 'snapped' ? (snapLine || (noMove ? [] : pts)) : pts;
+
     if (pts.length) {
-      add(new g.Polyline({ map: g.map, path: pts, strokeColor: '#2563EB', strokeWeight: 5, strokeOpacity: 0.9, zIndex: 20 }));
+      add(new g.Polyline({ map: g.map, path: line, strokeColor: '#2563EB', strokeWeight: 5, strokeOpacity: 0.9, zIndex: 20 }));
       const first = trail.points[0], last = trail.points[trail.points.length - 1];
       const live = trail.session.status === 'Active';
       add(new g.AdvancedMarkerElement({ map: g.map, position: pts[0], content: dot(GREEN), title: `Start · ${fmtTime(first.timestamp)}`, zIndex: 30 }));
@@ -466,7 +480,7 @@ export default function FieldMap({
       }
     }
     // every recorded GPS point (like the old map): hover for time, speed and accuracy
-    const tp = trail.points || [];
+    const tp = lineView === 'raw' || (!snapLine && !noMove) ? trail.points || [] : []; // dots belong to the raw line
     const step = Math.max(1, Math.ceil(tp.length / 400)); // keep the page fast on very long days
     for (let i = 1; i < tp.length - 1; i += step) {
       const p = tp[i];
@@ -495,13 +509,13 @@ export default function FieldMap({
 
     // fit once per selected session, so live refreshes never move the map while you pan
     const id = trail.session._id;
-    const all = [...pts, ...visits.map((v) => ({ lat: v.latitude, lng: v.longitude })), ...updates.map((u) => ({ lat: u.latitude, lng: u.longitude }))];
+    const all = [...line, ...visits.map((v) => ({ lat: v.latitude, lng: v.longitude })), ...updates.map((u) => ({ lat: u.latitude, lng: u.longitude }))];
     if (all.length && fittedTrail.current !== id) {
       fittedTrail.current = id;
       if (all.length === 1) { g.map.setCenter(all[0]); g.map.setZoom(16); }
       else { const b = new g.LatLngBounds(); all.forEach((p) => b.extend(p)); g.map.fitBounds(b, 70); }
     }
-  }, [ready, trail]);
+  }, [ready, trail, lineView]);
 
   // ---- numbered stops (route planner) ----
   const stopsKey = stops.map((s) => s.id ?? `${s.lat},${s.lng}`).join('|') + `|${origin ? 'o' : ''}`;
@@ -642,6 +656,24 @@ export default function FieldMap({
   });
   const card = { background: '#fff', borderRadius: 16, boxShadow: '0 2px 10px rgba(0,0,0,.2)' };
   const trailSession = trail?.session;
+  const roadLine = !!snapPath(trail?.snap); // do we have a road-snapped route for this trail?
+  const noMove = trail?.snap?.reason === 'NOT_ENOUGH_POINTS';
+  const showSnapped = roadLine && lineView === 'snapped';
+  // one distance for both views: the switch only changes the drawing
+  const trailKm = roadLine ? trail.snap.distanceKm : noMove ? 0 : trailSession?.totalDistanceKm || 0;
+  const snapSwitch = (view, label, tip) => (
+    <button
+      key={view}
+      onClick={() => setLineView(view)}
+      title={tip}
+      style={{
+        border: 0, cursor: 'pointer', padding: '3px 9px', fontSize: 11, fontWeight: 600, borderRadius: 999,
+        background: lineView === view ? '#2563EB' : 'transparent', color: lineView === view ? '#fff' : '#4B5563',
+      }}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div style={{ position: 'relative', width: '100%', height, minHeight: 320 }}>
@@ -671,8 +703,20 @@ export default function FieldMap({
                     {trailSession.date} · {fmtTime(trailSession.startTime)} – {trailSession.status === 'Active' ? 'now' : fmtTime(trailSession.endTime)}
                   </span>
                   <span style={{ color: '#2563EB', fontWeight: 600 }}>
-                    {(trailSession.totalDistanceKm || 0).toFixed(1)} km · {fmtDuration(liveSeconds(trailSession))} · {(trail.visits || []).length} visits · {(trail.updates || []).length} field updates
+                    <span title={roadLine ? 'Distance along the roads' : 'Distance from filtered GPS points'}>{trailKm.toFixed(1)} km</span> · {fmtDuration(liveSeconds(trailSession))} · {(trail.visits || []).length} visits · {(trail.updates || []).length} field updates
                   </span>
+                  {roadLine && (
+                    <span style={{ display: 'inline-flex', background: '#F3F4F6', borderRadius: 999, padding: 2 }}>
+                      {snapSwitch('snapped', 'Snapped', 'Route following the roads')}
+                      {snapSwitch('raw', 'Raw', 'GPS points joined by straight lines')}
+                    </span>
+                  )}
+                  {!roadLine && !trail.loading && (trail.points || []).length > 1 && trail.snap?.reason === 'ROADS_KEY_MISSING' && (
+                    <span style={{ color: '#B45309' }} title="Set GOOGLE_ROADS_API_KEY on the server">Road snapping not set up — showing raw GPS</span>
+                  )}
+                  {!roadLine && !trail.loading && (trail.points || []).length > 1 && trail.snap?.reason === 'SNAP_FAILED' && (
+                    <span style={{ color: '#B45309' }}>Road snapping unavailable — showing raw GPS</span>
+                  )}
                   {trail.loading && <span style={{ color: '#6B7280' }}>Loading trail…</span>}
                   {trail.error && <span style={{ color: '#DC2626' }}>{trail.error}</span>}
                   {!trail.loading && !trail.error && !(trail.points || []).length && <span style={{ color: '#6B7280' }}>No location points recorded</span>}

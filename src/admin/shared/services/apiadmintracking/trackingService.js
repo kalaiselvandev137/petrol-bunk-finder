@@ -19,6 +19,16 @@ export const getsessionpoints = async (params) => {
   return res.data;
 };
 
+// Trail snapped to real roads (Google Roads API, done + cached on the server).
+// { success, snapped, reason?, path: [[lat,lng]…], tail: [[lat,lng]…], distanceKm }
+export const getsnappedroute = async (params) => {
+  var res = await axios.get(`${apiendpoint()}/tracking/apigetsnappedroute`, {
+    params: params,
+    headers: { "Authorization": `Bearer ${gettoken()}` },
+  });
+  return res.data;
+};
+
 export const getvisitmarkers = async ({ employeeId, date }) => {
   const res = await axios.get(`${apiendpoint()}/dealervisits/apigetvisitmarkers`, {
     params: { employeeId, selectedDate: date },
