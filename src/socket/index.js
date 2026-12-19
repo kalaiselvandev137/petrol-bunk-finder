@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { getRole, hasPermission, effectiveLegacyRole } from '../services/v2/rbacService.js';
 import { canUseChannel, channelKeysFor } from '../services/v2/chatAccess.js';
+import { sessionProblem } from '../services/v2/sessionGuard.js';
 import UserNotification from '../models/v2/NotificationModel.js';
 
 let io = null;
@@ -22,9 +23,15 @@ export const initSocket = (httpServer, origins = []) => {
 
   // Same JWT as the REST API
   io.use(async (socket, next) => {
+    let user;
     try {
-      const token = socket.handshake.auth?.token;
-      const user = jwt.verify(token, process.env.TOKENSECRET);
+      user = jwt.verify(socket.handshake.auth?.token, process.env.TOKENSECRET);
+    } catch (e) {
+      return next(new Error(e?.name === 'TokenExpiredError' ? 'Token expired' : 'Unauthorized'));
+    }
+    try {
+      // "log out from all devices" / password change must also stop old tokens from going online
+      if (await sessionProblem(user)) return next(new Error('Unauthorized'));
       const roleKey = user.RoleKey || user.Role;
       const role = await getRole(roleKey);
       if (role && role.Status === 'Inactive') return next(new Error('Role inactive'));
@@ -33,8 +40,10 @@ export const initSocket = (httpServer, origins = []) => {
         can: (m, a = 'view') => hasPermission(role, m, a),
       };
       next();
-    } catch {
-      next(new Error('Unauthorized'));
+    } catch (e) {
+      // database hiccup etc. — not an auth failure, so the client just retries instead of logging out
+      console.error('socket auth failed', e.message);
+      next(new Error('Server error'));
     }
   });
 

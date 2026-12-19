@@ -2,7 +2,7 @@ import express from 'express'
 import authMiddleware from '../middleware/authMiddleware.js'
 import {
   getConsent, saveConsent, startSession, saveLocationPoints, endSession,
-  getTrackingSessions, getSessionPoints,
+  getTrackingSessions, getSessionPoints, getSnappedRoute,
 } from '../controllers/trackingController.js'
 
 const trackingRouter = express.Router()
@@ -20,5 +20,6 @@ trackingRouter.put('/apiendsession', salesman, endSession)
 // admin / management: read only
 trackingRouter.get('/apigettrackingsessions', management, getTrackingSessions)
 trackingRouter.get('/apigetsessionpoints', management, getSessionPoints)
+trackingRouter.get('/apigetsnappedroute', management, getSnappedRoute)
 
 export default trackingRouter

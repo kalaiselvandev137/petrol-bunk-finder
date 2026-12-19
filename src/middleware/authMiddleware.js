@@ -32,22 +32,31 @@ const authMiddleware = (roles = []) => async (req, res, next) => {
     let user
     try {
       user = jwt.verify(token, process.env.TOKENSECRET)
-    } catch {
-      return res.sendStatus(403)
+    } catch (e) {
+      // An expired / invalid token is an authentication problem (401), not a permission one (403).
+      // Clients (web + mobile) use 401 to send the user back to the login screen.
+      const expired = e?.name === 'TokenExpiredError'
+      return res.status(401).send({
+        success: false,
+        code: expired ? 'TOKEN_EXPIRED' : 'TOKEN_INVALID',
+        message: expired ? 'Your session has expired. Please log in again.' : 'Invalid session. Please log in again.',
+      })
     }
 
     const gone = await sessionProblem(user)
-    if (gone) return res.status(401).send({ message: gone })
+    if (gone) return res.status(401).send({ success: false, code: 'SESSION_ENDED', message: gone })
 
     const roleKey = user.RoleKey || user.Role
     const roleDoc = await getRole(roleKey)
-    if (roleDoc && roleDoc.Status === 'Inactive') return res.sendStatus(403)
+    if (roleDoc && roleDoc.Status === 'Inactive') return res.status(403).send({ success: false, message: 'Your role is inactive' })
 
     const legacy = effectiveLegacyRole(roleDoc, user.Role)
     req.user = { ...user, RoleKey: roleKey, Role: legacy, RoleDoc: roleDoc }
 
     if (isSuperAdmin(roleKey)) return next()
-    if (!(roles.includes(legacy) || roles.includes(roleKey))) return res.sendStatus(403)
+    if (!(roles.includes(legacy) || roles.includes(roleKey))) {
+      return res.status(403).send({ success: false, message: "You don't have access to this" })
+    }
 
     // fine-grained check for custom roles on write actions
     if (roleDoc && !ORIGINAL_ROLES.includes(roleKey)) {

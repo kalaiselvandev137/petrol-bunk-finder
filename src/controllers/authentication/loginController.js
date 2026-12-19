@@ -1,7 +1,7 @@
 // v2.5 login — bcrypt passwords, lockout after repeated failures, expiring tokens
 import Admin from "../../models/AdminModel.js"
 import { Employee } from "../../models/EmployeeModel.js"
-import { Createtoken } from "../../services/tokenservice.js"
+import { Createtoken, secondsUntilMidnightIST } from "../../services/tokenservice.js"
 import { getRole, effectiveLegacyRole } from "../../services/v2/rbacService.js"
 import { verifyPassword, hashPassword, isHashed, encryptPassword } from "../../services/v2/passwordService.js"
 
@@ -57,10 +57,13 @@ export const login = async (req, res) => {
 
     const displayName = user.User_Name || `${user.First_Name}`;
     const legacyRole = effectiveLegacyRole(role, roleKey);
+    // The mobile app sends Client: 'mobile' and logs itself out every night at 12 AM (IST),
+    // so its token is only valid until then. Web logins keep the normal TOKEN_EXPIRES lifetime.
+    const isMobile = req.body.Client === 'mobile';
     const token = Createtoken({
       id: user._id, Name: displayName, Email: user.Email, Role: legacyRole, RoleKey: roleKey,
       RoleName: role?.Name || roleKey, Source: source, tv: user.TokenVersion || 0,
-    });
+    }, isMobile ? secondsUntilMidnightIST() : undefined);
 
     res.send({
       message: "Login successful",

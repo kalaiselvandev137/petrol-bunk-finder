@@ -30,7 +30,7 @@ const ROLES = [
   { Key: 'Operation_Head', Name: 'Operation Head', Level: 2, BaseAccess: 'Admin', Color: '#0f766e', dept: 'Operations',
     Description: 'Heads the operations team',
     perms: { ...BASIC, team_attendance: ['view'], employees: ['view'], org_structure: ['view'], attendance: '*', emp_tracking: '*', borrowers: '*',
-      dpd_collection: '*', field_updates: '*', dealers: '*', route_map: '*', daily_updates: '*', operations_dashboard: '*', ptp_tracker: '*',
+      dpd_collection: '*', field_updates: '*', dealers: '*', fuel_finder: ['view'], route_map: '*', daily_updates: '*', operations_dashboard: '*', ptp_tracker: '*',
       sales_dashboard: '*', sales_targets: '*', lookups: ['view', 'create'] },
     HomePath: '/dashboard/adminhome' },
   { Key: 'Operation_Executive', Name: 'Operation Executive', Level: 4, BaseAccess: 'Admin', Color: '#14b8a6', dept: 'Operations',
@@ -147,6 +147,7 @@ const MENUS = [
   { Section: 'Operations', Label: 'DPD Collection', Path: '/dashboard/dpd-collection', Icon: 'Group', Module: 'dpd_collection' },
   { Section: 'Operations', Label: 'Field Updates', Path: '/dashboard/field-updates', Icon: 'SquareChartGantt', Module: 'field_updates' },
   { Section: 'Operations', Label: 'Dealers', Path: '/dashboard/dealers', Icon: 'SquareUserRound', Module: 'dealers' },
+  { Section: 'Operations', Label: 'Fuel Station Finder', Path: '/dashboard/fuel-finder', Icon: 'Fuel', Module: 'fuel_finder' },
   { Section: 'Operations', Label: 'Daily Updates', Path: '/dashboard/daily-updates', Icon: 'CalendarFold', Module: 'daily_updates', Status: 'Inactive' },
   { Section: 'Operations', Label: 'Route Map', Path: '/dashboard/route-map', Icon: 'Map', Module: 'route_map', Status: 'Inactive' },
 
@@ -455,6 +456,18 @@ export const ensureSeedV2 = async () => {
       for (let i = 0; i < MENUS.length; i++) await Menu.updateOne({ Path: MENUS[i].Path }, { $set: { Section: MENUS[i].Section, Order: (i + 1) * 10 } });
       clearRoleCache();
       await SeedMeta.create({ Key: 'v2.12-audit-reviews' });
+    }
+
+    // v2.15 one-time: Fuel Station Finder permission for existing roles that already see Dealers
+    if (!(await SeedMeta.exists({ Key: 'v2.15-fuel-finder' }))) {
+      for (const role of await Role.find()) {
+        const dealers = role.Permissions.find((p) => p.Module === 'dealers');
+        const has = role.Permissions.some((p) => p.Module === 'fuel_finder');
+        if (dealers && dealers.Actions?.length && !has) role.Permissions.push({ Module: 'fuel_finder', Actions: ['view'] });
+        await role.save();
+      }
+      clearRoleCache();
+      await SeedMeta.create({ Key: 'v2.15-fuel-finder' });
     }
 
     // v2.4 one-time: strict face verification on by default

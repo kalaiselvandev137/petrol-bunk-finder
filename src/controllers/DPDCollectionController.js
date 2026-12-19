@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { DPDCollection } from "../models/DPDCollectionModel.js";
 import { Employee } from "../models/EmployeeModel.js";
 
@@ -1853,12 +1854,41 @@ export const updatedpdcollection = async (req, res, next) => {
 // Delete DPD Collection
 export const deletedpdcollection = async (req, res, next) => {
   try {
- const { _id } = req.query;
-    await DPDCollection.findByIdAndDelete(id);
+    // Accepts a single id (?_id=abc), comma-separated (?_id=a,b,c),
+    // repeated (?_id=a&_id=b) or an `ids` array in the body for bulk delete
+    const raw = [].concat(req.query._id || [], req.query.ids || [], req.body?.ids || []);
+    const ids = [...new Set(
+      raw.flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean)
+    )];
+
+    if (ids.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one collection id is required'
+      });
+    }
+
+    const invalid = ids.filter((v) => !mongoose.Types.ObjectId.isValid(v));
+    if (invalid.length) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid id(s): ${invalid.join(', ')}`
+      });
+    }
+
+    const result = await DPDCollection.deleteMany({ _id: { $in: ids } });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Collection not found'
+      });
+    }
 
     res.status(200).json({
       success: true,
-      message: 'DPD Collection deleted successfully'
+      message: `${result.deletedCount} DPD Collection(s) deleted successfully`,
+      deletedCount: result.deletedCount
     });
   } catch (err) {
     console.error('Error deleting DPD collection:', err);

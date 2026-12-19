@@ -13,6 +13,8 @@ import * as st from '../../controllers/v2/SettingsController.js';
 import * as au from '../../controllers/v2/AuditController.js';
 import { payrollAudit } from '../../controllers/v2/PayrollAuditController.js';
 import * as ar from '../../controllers/v2/AuditReviewsController.js';
+import * as ff from '../../controllers/FuelFinderController.js';
+import * as site from '../../controllers/SiteProspectController.js';
 
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const r = express.Router();
@@ -72,6 +74,16 @@ r.get('/field/live', permit('field_tracking', 'view'), hr.live);
 r.get('/field/route', permit('field_tracking', 'view'), hr.route);
 r.post('/field/visits', permit('my_attendance', 'create'), requireCheckIn, up.single('photo'), hr.logVisit);
 r.get('/field/visits', permit('field_tracking', 'view'), hr.listVisits);
+
+// ── Fuel Station Finder (active dealers + SSR pumps API) ──
+r.get('/fuel-finder/status', permit('fuel_finder', 'view'), ff.status);
+r.get('/fuel-finder/dealers', permit('fuel_finder', 'view'), ff.activeDealers);
+r.get('/fuel-finder/nearby', permit('fuel_finder', 'view'), ff.nearby);
+r.get('/fuel-finder/search', permit('fuel_finder', 'view'), ff.search);
+// Food court site planner
+r.get('/fuel-finder/sites', permit('fuel_finder', 'view'), site.listSites);
+r.put('/fuel-finder/sites/:key', permit('fuel_finder', 'edit'), site.saveSite);
+r.delete('/fuel-finder/sites/:key', permit('fuel_finder', 'edit'), site.deleteSite);
 
 // ── Sprints, time, releases, git ──
 r.get('/projects/:id/sprints', permit('projects', 'view'), work.listSprints);

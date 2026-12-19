@@ -29,6 +29,7 @@ export const MODULES = [
   { key: 'team_attendance', label: 'Team Attendance', group: 'People', actions: ['view', 'view_all'] },
   { key: 'attendance_settings', label: 'Attendance Settings (offices, face, geo-fence)', group: 'Master Control', actions: ['view', 'edit'] },
   { key: 'emp_tracking', label: 'Employee Tracking', group: 'People', actions: ['view'] },
+  { key: 'fuel_finder', label: 'Fuel Station Finder', group: 'Operations', actions: ['view', 'edit'] },
 
   // HR
   { key: 'hr_dashboard', label: 'HR Dashboard', group: 'HR', actions: ['view'] },

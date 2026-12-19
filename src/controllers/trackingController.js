@@ -1,8 +1,11 @@
 import mongoose from 'mongoose'
 import { Employee } from '../models/EmployeeModel.js'
 import {
-  TrackingSession, LocationPoint, TrackingConsent,
+  TrackingSession, LocationPoint, TrackingConsent, RouteCache,
 } from '../models/TrackingModel.js'
+import {
+  CONFIG as SNAP, cleanPoints, snapPath, pathKm, roadsKey, googleRoadsFetcher,
+} from '../services/roadSnap.js'
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -131,13 +134,11 @@ export const saveLocationPoints = handle(async (req, res, emp) => {
 
   if (!clean.length) return res.json({ success: true, saved: 0 })
 
-  let prev = s.lastPoint?.latitude != null ? s.lastPoint : null
+  let prev = s.filterState?.anchor || null
+  const { kept, state } = cleanPoints(clean, s.filterState)
   let added = 0
-  for (const p of clean) {
-    if (prev) {
-      const d = haversineKm(prev, p)
-      if (d > 0.005) added += d // ignore GPS jitter under 5 m
-    }
+  for (const p of kept) {
+    if (prev) added += haversineKm(prev, p)
     prev = p
   }
 
@@ -155,7 +156,10 @@ export const saveLocationPoints = handle(async (req, res, emp) => {
     { _id: s._id },
     {
       $inc: { totalPoints: clean.length, totalDistanceKm: Number(added.toFixed(3)) },
-      $set: { lastPoint: { latitude: last.latitude, longitude: last.longitude, timestamp: last.timestamp } },
+      $set: {
+        lastPoint: { latitude: last.latitude, longitude: last.longitude, timestamp: last.timestamp },
+        filterState: state,
+      },
     }
   )
   res.json({ success: true, saved: clean.length })
@@ -194,4 +198,79 @@ export const getSessionPoints = adminHandle(async (req, res) => {
       .select('latitude longitude accuracy speed timestamp -_id').lean(),
   ])
   res.json({ success: true, session, resdata })
+})
+
+// ---- road-snapped route (Admin / Management only) --------------------------
+// Returns the trail following real roads (Google Roads API). Heavy lifting is cached per session:
+// only points that arrived since the last call are sent to Google. If snapping is not possible the
+// answer has snapped:false and the web page keeps drawing the raw GPS line.
+
+const r6 = (n) => Math.round(n * 1e6) / 1e6
+const FILTER_VERSION = 2
+const inflight = new Map() // sessionId → promise, so two admins opening the same trail share one Google call
+
+async function buildSnappedRoute(session) {
+  const key = roadsKey()
+  const sessionId = session._id
+  const stored = await RouteCache.findOne({ sessionId }).lean()
+  const cache = stored?.version === FILTER_VERSION ? stored : null
+  const anchor = cache?.anchor?.latitude != null ? cache.anchor : null
+
+  const fresh = await LocationPoint.find({
+    sessionId, ...(cache?.processedUntil ? { timestamp: { $gt: cache.processedUntil } } : {}),
+  }).sort({ timestamp: 1 }).select('latitude longitude accuracy timestamp -_id').lean()
+
+  const { kept, lastTs, state } = cleanPoints(fresh, cache?.filterState)
+  const finished = session.status !== 'Active'
+  let path = cache?.path || []
+  let tail = kept // cleaned points not snapped yet (shown as-is)
+  let reason
+
+  const enough = kept.length >= (finished ? 1 : SNAP.MIN_BATCH)
+  const canSnap = anchor ? kept.length >= 1 : kept.length >= 2
+  if (!key) {
+    if (kept.length) reason = 'ROADS_KEY_MISSING'
+  } else if (enough && canSnap) {
+    try {
+      const snapped = await snapPath(anchor ? [anchor, ...kept] : kept, googleRoadsFetcher(key))
+      let add = snapped.map((p) => [r6(p.lat), r6(p.lng)])
+      const lastOld = path[path.length - 1]
+      // the first new point is the already-drawn anchor again
+      if (lastOld && add.length && Math.abs(lastOld[0] - add[0][0]) < 3e-5 && Math.abs(lastOld[1] - add[0][1]) < 3e-5) add = add.slice(1)
+      path = path.concat(add)
+      const last = kept[kept.length - 1]
+      await RouteCache.updateOne(
+        { sessionId },
+        { $set: { path, version: FILTER_VERSION, filterState: state, anchor: { latitude: last.latitude, longitude: last.longitude, timestamp: last.timestamp }, processedUntil: lastTs } },
+        { upsert: true }
+      )
+      tail = []
+    } catch (e) {
+      console.error('road snapping failed:', e.message)
+      reason = 'SNAP_FAILED'
+    }
+  }
+
+  const tailPath = tail.map((p) => [r6(p.latitude), r6(p.longitude)])
+  const snapped = path.length > 1
+  return {
+    snapped,
+    reason: snapped ? undefined : reason || (kept.length < 2 ? 'NOT_ENOUGH_POINTS' : undefined),
+    path,                 // [[lat, lng], …] on the roads
+    tail: tailPath,       // newest points not snapped yet (live sessions), drawn straight
+    distanceKm: Number(pathKm(path.concat(tailPath)).toFixed(2)),
+  }
+}
+
+export const getSnappedRoute = adminHandle(async (req, res) => {
+  const { sessionId } = req.query
+  if (!mongoose.isValidObjectId(sessionId)) {
+    return res.status(400).json({ success: false, message: 'Invalid sessionId' })
+  }
+  const session = await TrackingSession.findById(sessionId).lean()
+  if (!session) return res.status(404).json({ success: false, message: 'Session not found' })
+
+  const k = String(sessionId)
+  if (!inflight.has(k)) inflight.set(k, buildSnappedRoute(session).finally(() => inflight.delete(k)))
+  res.json({ success: true, ...(await inflight.get(k)) })
 })
