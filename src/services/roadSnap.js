@@ -14,6 +14,8 @@ export const CONFIG = {
   MAX_ACCURACY_M: num(process.env.SNAP_MAX_ACCURACY_M, 50), // ignore fixes worse than ±50 m
   MAX_SPEED_MS: num(process.env.SNAP_MAX_SPEED_MS, 45),     // 45 m/s ≈ 160 km/h → anything faster is a GPS jump
   MIN_MOVE_M: num(process.env.SNAP_MIN_MOVE_M, 30),         // closer than this to the last kept point = standing still
+  STILL_SPEED_MS: num(process.env.SNAP_STILL_SPEED_MS, 0.5), // phone says it is not moving…
+  STILL_JUMP_M: num(process.env.SNAP_STILL_JUMP_M, 300),     // …so a "move" shorter than this is GPS drift
   CHUNK: 100,                                               // Roads API limit per request
   OVERLAP: 8,                                               // chunks overlap so the snap stays smooth across joins
   MIN_BATCH: num(process.env.SNAP_MIN_BATCH, 4),            // live sessions: snap once this many new points are waiting
@@ -58,6 +60,8 @@ export function cleanPoints(points, state = null) {
     if (p.accuracy != null && p.accuracy > CONFIG.MAX_ACCURACY_M) continue
 
     if (!anchor) { keep(p); continue }
+    // indoor drift: the position jumps but the GPS speed stays at zero
+    if (p.speed != null && p.speed >= 0 && p.speed < CONFIG.STILL_SPEED_MS && haversineM(anchor, p) < CONFIG.STILL_JUMP_M) continue
     if (!outside(p)) { pending = null; continue } // still at the same place
     if (!pending || !fastEnough(pending, p)) { pending = p; continue } // wait for a second fix
     keep(pending)
@@ -127,7 +131,12 @@ export function pathKm(path) {
 export const roadsKey = () => process.env.GOOGLE_ROADS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || ''
 
 /** Real fetcher for the Google Roads API (the key never appears in logs or errors). */
-export const googleRoadsFetcher = (key) => async (path) => {
+export const googleRoadsFetcher = (key) => {
+  const once = googleRoadsRequest(key)
+  return (path) => once(path).catch(() => once(path)) // one retry for a passing timeout / server error
+}
+
+const googleRoadsRequest = (key) => async (path) => {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 12000)
   try {

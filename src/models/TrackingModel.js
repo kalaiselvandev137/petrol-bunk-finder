@@ -14,6 +14,9 @@ const sessionSchema = new mongoose.Schema({
   durationSeconds: { type: Number, default: 0 },
   lastPoint: { latitude: Number, longitude: Number, timestamp: Date },
   filterState: mongoose.Schema.Types.Mixed, // distance filter memory between uploads
+  roadDistanceKm: Number, // length of the line drawn on the map; shown everywhere once known
+  routeDone: Boolean,     // finished session whose road line is complete
+  routeRetryAt: Date,     // wait until then after a Google Roads error
 }, { timestamps: true })
 sessionSchema.index({ employeeId: 1, status: 1 })
 sessionSchema.index({ date: 1, employeeId: 1 })

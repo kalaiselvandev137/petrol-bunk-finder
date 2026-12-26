@@ -11,6 +11,7 @@ import { broadcast } from '../../socket/index.js';
 import { sanitizePolicyBody } from '../../services/checkInPolicy.js';
 import { actorOf } from '../../services/v2/activityService.js';
 import { checkInGate, approvedCheckIn, markRequestUsed, shiftFor, closeWork, isLeaveStatus, submitRequest, decideRequest, listRequests, canDecide } from '../../services/v2/attendanceCore.js';
+import { settleDay } from '../../services/trackingDay.js';
 
 const isId = (v) => mongoose.isValidObjectId(v);
 const TZ = 'Asia/Kolkata';
@@ -209,6 +210,8 @@ export const checkOut = async (req, res) => {
     });
     closeWork(rec, now, { policy, ...sh });
     await rec.save();
+    // checked out on the web → stop that day's field tracking too
+    await settleDay(uid, date).catch((e) => console.error('tracking settle failed:', e.message));
     broadcast('hr:attendance', { at: now });
     const minutes = rec.workMinutes;
     res.send({ message: `Checked out · ${Math.floor(minutes / 60)}h ${minutes % 60}m today`, record: rec });
@@ -229,7 +232,7 @@ export const requestCheckIn = async (req, res) => {
       reason: b.Reason ?? b.reason,
       via: req.get('x-client') === 'mobile' || b.prevCheckOut ? 'mobile' : 'web',
     });
-    res.status(out.status).send(out.status === 200 ? { message: out.message, request: out.request } : { message: out.message });
+    res.status(out.status).send(out.status === 200 ? { message: out.message, warning: out.warning, request: out.request } : { message: out.message });
   } catch (err) {
     console.error(err);
     res.status(500).send({ message: 'Could not send the request' });

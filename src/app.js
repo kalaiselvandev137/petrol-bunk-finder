@@ -16,7 +16,7 @@ app.use(compression())
 // Extra origins can be added from .env → CORS_ORIGINS=http://a.com,http://b.com
 // (the same list is used by socket.io)
 export const allowedOrigins = [
-  'http://localhost:5173', 'http://13.233.167.35', 'http://192.168.1.15:5173', 'http://192.168.1.28:5173',
+  'http://localhost:5173', 'http://13.233.167.35', 'http://192.168.1.9:5173', 'http://192.168.1.28:5173',
   'https://znt9x1gg-5173.inc1.devtunnels.ms', 'http://192.168.1.21:5173','https://api.fuelpay.in',
   ...(process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 ]

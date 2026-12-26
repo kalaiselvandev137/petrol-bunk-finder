@@ -156,9 +156,15 @@ const MENUS = [
   { Section: 'Software', Label: 'Team Workload', Path: '/dashboard/workload', Icon: 'Gauge', Module: 'team_workload' },
   { Section: 'Software', Label: 'Projects', Path: '/dashboard/projects', Icon: 'FolderKanban', Module: 'projects' },
   { Section: 'Software', Label: 'Clients', Path: '/dashboard/clients', Icon: 'Briefcase', Module: 'clients' },
+  { Section: 'Software', Label: 'Code Backups', Path: '/dashboard/code-backups', Icon: 'HardDrive', Module: 'code_backups' },
+  { Section: 'Vault', Label: 'Credentials', Path: '/dashboard/vault', Icon: 'KeyRound', Module: 'vault' },
+  { Section: 'Vault', Label: 'Project Access Keys', Path: '/dashboard/vault/projects', Icon: 'FileKey', Module: 'project_secrets' },
+  { Section: 'Vault', Label: 'Purchases', Path: '/dashboard/purchases', Icon: 'ShoppingCart', Module: 'purchases' },
+  { Section: 'Vault', Label: 'Access Log', Path: '/dashboard/vault/logs', Icon: 'ScrollText', Module: 'vault_logs' },
 
   { Section: 'HR', Label: 'HR Dashboard', Path: '/dashboard/hr', Icon: 'HeartHandshake', Module: 'hr_dashboard' },
   { Section: 'HR', Label: 'Attendance Register', Path: '/dashboard/attendance', Icon: 'UserCheck', Module: 'attendance' },
+  { Section: 'HR', Label: 'Attendance Control', Path: '/dashboard/hr/attendance-control', Icon: 'CalendarClock', Module: 'attendance_control' },
   { Section: 'HR', Label: 'Recruitment', Path: '/dashboard/hr/recruitment', Icon: 'UserPlus', Module: 'recruitment' },
   { Section: 'HR', Label: 'Payroll', Path: '/dashboard/hr/payroll', Icon: 'IndianRupee', Module: 'payroll' },
   { Section: 'HR', Label: 'Holidays', Path: '/dashboard/hr/holidays', Icon: 'CalendarHeart', Module: 'holidays' },
@@ -187,6 +193,7 @@ const MENUS = [
   { Section: 'Master Control', Label: 'Automation', Path: '/dashboard/master/automation', Icon: 'Zap', Module: 'automation' },
   { Section: 'Master Control', Label: 'Integrations', Path: '/dashboard/master/integrations', Icon: 'Plug', Module: 'integrations' },
   { Section: 'Master Control', Label: 'Activity Log', Path: '/dashboard/master/activity', Icon: 'History', Module: 'activity_logs' },
+  { Section: 'Master Control', Label: 'App Updates', Path: '/dashboard/master/app-update', Icon: 'Smartphone', Module: 'app_update' },
 ];
 
 const opt = (Label, Value, Color, extra = {}) => ({ Label, Value, Color, ...extra });
@@ -458,16 +465,18 @@ export const ensureSeedV2 = async () => {
       await SeedMeta.create({ Key: 'v2.12-audit-reviews' });
     }
 
-    // v2.15 one-time: Fuel Station Finder permission for existing roles that already see Dealers
-    if (!(await SeedMeta.exists({ Key: 'v2.15-fuel-finder' }))) {
-      for (const role of await Role.find()) {
-        const dealers = role.Permissions.find((p) => p.Module === 'dealers');
-        const has = role.Permissions.some((p) => p.Module === 'fuel_finder');
-        if (dealers && dealers.Actions?.length && !has) role.Permissions.push({ Module: 'fuel_finder', Actions: ['view'] });
-        await role.save();
+    // v2.13 one-time: sidebar items saved by older versions may point at no module or at a
+    // module that no longer exists. Those items can't be given to any role from
+    // Roles & Permissions, so point them back at the right module.
+    if (!(await SeedMeta.exists({ Key: 'v2.13-menu-modules' }))) {
+      const KEYS = new Set(MODULES.map((m) => m.key));
+      for (const m of MENUS) {
+        const found = await Menu.findOne({ Path: m.Path }).lean();
+        if (found && m.Module && (!found.Module || !KEYS.has(found.Module))) {
+          await Menu.updateOne({ _id: found._id }, { $set: { Module: m.Module } });
+        }
       }
-      clearRoleCache();
-      await SeedMeta.create({ Key: 'v2.15-fuel-finder' });
+      await SeedMeta.create({ Key: 'v2.13-menu-modules' });
     }
 
     // v2.4 one-time: strict face verification on by default
@@ -483,12 +492,50 @@ export const ensureSeedV2 = async () => {
       await SeedMeta.create({ Key: 'v2.3-messages' });
     }
 
+    // v2.14 one-time: App Updates used to be open to every role with "Admin" legacy access —
+    // keep that, now as a normal permission that can be changed in Roles & Permissions.
+    // (Vault, purchases, project keys and code backups are NOT given to anyone automatically.)
+    if (!(await SeedMeta.exists({ Key: 'v2.14-app-update' }))) {
+      const roles = await Role.find({ $or: [{ Key: 'Admin' }, { BaseAccess: 'Admin' }], Key: { $ne: SUPER_ADMIN } });
+      for (const role of roles) {
+        if (!role.Permissions.some((p) => p.Module === 'app_update')) role.Permissions.push({ Module: 'app_update', Actions: ['view', 'create', 'edit', 'delete'] });
+        await role.save();
+      }
+      clearRoleCache();
+      await SeedMeta.create({ Key: 'v2.14-app-update' });
+    }
+
+    // v2.15 one-time: Fuel Station Finder permission for existing roles that already see Dealers
+    if (!(await SeedMeta.exists({ Key: 'v2.15-fuel-finder' }))) {
+      for (const role of await Role.find()) {
+        const dealers = role.Permissions.find((p) => p.Module === 'dealers');
+        const has = role.Permissions.some((p) => p.Module === 'fuel_finder');
+        if (dealers && dealers.Actions?.length && !has) role.Permissions.push({ Module: 'fuel_finder', Actions: ['view'] });
+        await role.save();
+      }
+      clearRoleCache();
+      await SeedMeta.create({ Key: 'v2.15-fuel-finder' });
+    }
+
     // SuperAdmin always keeps every permission (new modules included)
     await Role.updateOne({ Key: SUPER_ADMIN }, { $set: { Permissions: buildPermissions(ALL), Status: 'Active' } });
 
     // Menus (keyed by Path)
     for (let i = 0; i < MENUS.length; i++) {
       await Menu.updateOne({ Path: MENUS[i].Path }, { $setOnInsert: { Order: (i + 1) * 10, ...MENUS[i] } }, { upsert: true });
+    }
+
+    // v2.14 one-time: place the new menu items next to their neighbours (keeps any manual order)
+    if (!(await SeedMeta.exists({ Key: 'v2.14-menu-order' }))) {
+      const NEW = ['/dashboard/code-backups', '/dashboard/vault', '/dashboard/vault/projects', '/dashboard/purchases', '/dashboard/vault/logs', '/dashboard/master/app-update', '/dashboard/hr/attendance-control'];
+      for (const p of NEW) {
+        const i = MENUS.findIndex((m) => m.Path === p);
+        let j = i - 1;
+        while (j >= 0 && NEW.includes(MENUS[j].Path)) j--;
+        const prev = j >= 0 ? await Menu.findOne({ Path: MENUS[j].Path }).select('Order').lean() : null;
+        if (prev) await Menu.updateOne({ Path: p }, { $set: { Order: (prev.Order || 0) + (i - j) } });
+      }
+      await SeedMeta.create({ Key: 'v2.14-menu-order' });
     }
 
     // Dropdown masters

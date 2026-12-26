@@ -16,6 +16,7 @@ import dealerVisitsRouter from './Dealervisitroutes.js';
 import v2Router from './v2/index.js';
 import v2Extra from './v2/extra.js';
 import appVersionRouter from './appversionroutes.js';
+import v2VaultCode from './v2/vaultCode.js';
 
 const router = express.Router()
 router.use('/auth',authRouter);
@@ -37,6 +38,7 @@ router.use('/app', appVersionRouter);
 // v2.0 — dynamic roles, dropdown masters, software workspace, chat, sales targets
 router.use('/v2', v2Router)
 router.use('/v2', v2Extra) // v2.6: payroll, leads, sprints, calendar, search…
+router.use('/v2', v2VaultCode) // v2.14: credentials vault, project keys, purchases, code backups
 
 
 

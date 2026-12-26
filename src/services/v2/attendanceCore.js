@@ -7,6 +7,7 @@
 //  • request  → employee gives yesterday's check-out time + today's check-in time
 //  • approve  → yesterday's check-out is saved; today's check-in is stamped with the requested time
 import mongoose from 'mongoose';
+import { withRequestNo } from './requestLimit.js';
 import { Attendance } from '../../models/AttendanceModel.js';
 import { Employee } from '../../models/EmployeeModel.js';
 import Role from '../../models/v2/RoleModel.js';
@@ -15,6 +16,7 @@ import { Shift, CheckInRequest } from '../../models/v2/HrPlusModels.js';
 import { SUPER_ADMIN } from '../../config/permissions.js';
 import { notify, broadcast } from '../../socket/index.js';
 import { sendPush } from '../pushService.js';
+import { settleDay } from '../trackingDay.js';
 
 export const TZ = 'Asia/Kolkata';
 export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -142,15 +144,17 @@ export const submitRequest = async (employeeId, { prevCheckOut, checkIn, reason,
     Reason: (reason || '').trim() || 'Forgot to check out', Via: via,
   });
 
+  const [{ RequestNo, OverLimit }] = await withRequestNo(CheckInRequest, [request.toObject()]);
+  const warning = OverLimit ? `Warning: this is check-in request no. ${RequestNo} this month (limit 3).` : '';
   const me = await Employee.findById(employeeId).select('First_Name Last_Name').lean();
   const name = `${me?.First_Name || ''} ${me?.Last_Name || ''}`.trim() || 'An employee';
   notify(await approverIds(), {
     type: 'leave', title: 'Check-in request',
-    body: `${name} forgot to check out on ${pretty(gate.prevDate)} and asks to check in at ${checkIn}`,
+    body: `${name} forgot to check out on ${pretty(gate.prevDate)} and asks to check in at ${checkIn}${warning ? `. ${warning}` : ` (${RequestNo} of 3 this month)`}`,
     link: '/dashboard/team-attendance',
   });
   broadcast('hr:attendance', { at: new Date() });
-  return { status: 200, request, message: 'Request sent. You can check in as soon as it is approved.' };
+  return { status: 200, request, warning, message: `Request sent. You can check in as soon as it is approved. ${warning || `(${RequestNo} of 3 used this month)`}` };
 };
 
 // ─────────────── approve / reject ───────────────
@@ -183,6 +187,8 @@ export const decideRequest = async (id, { decision, note }, actor, policy) => {
       prev.checkOutViaRequest = true;
       prev.checkOutNote = `Approved request: ${r.Reason || 'forgot to check out'}`;
       await prev.save();
+      // field tracking of that day ends at the same time
+      await settleDay(r.Employee, r.PrevDate).catch((e) => console.error('tracking settle failed:', e.message));
     }
   }
 
@@ -205,5 +211,6 @@ export const listRequests = async ({ scope, employeeId, today = ymd() }) => {
     { $set: { Status: 'Rejected', Note: 'Expired — not decided on the same day', DecidedAt: new Date() } }
   );
   const filter = scope === 'mine' ? { Employee: employeeId } : scope === 'all' ? {} : { Status: 'Pending' };
-  return CheckInRequest.find(filter).populate('Employee', 'First_Name Last_Name Image Designation Employee_Code Role').sort({ createdAt: -1 }).limit(200).lean();
+  const rows = await CheckInRequest.find(filter).populate('Employee', 'First_Name Last_Name Image Designation Employee_Code Role').sort({ createdAt: -1 }).limit(200).lean();
+  return withRequestNo(CheckInRequest, rows);
 };

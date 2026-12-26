@@ -57,13 +57,13 @@ export const login = async (req, res) => {
 
     const displayName = user.User_Name || `${user.First_Name}`;
     const legacyRole = effectiveLegacyRole(role, roleKey);
-    // The mobile app sends Client: 'mobile' and logs itself out every night at 12 AM (IST),
-    // so its token is only valid until then. Web logins keep the normal TOKEN_EXPIRES lifetime.
+    // Web and mobile both log out every night at 12 AM (IST), so the token is only valid until then.
+    // The mobile app keeps a few minutes of grace to finish syncing.
     const isMobile = req.body.Client === 'mobile';
     const token = Createtoken({
       id: user._id, Name: displayName, Email: user.Email, Role: legacyRole, RoleKey: roleKey,
       RoleName: role?.Name || roleKey, Source: source, tv: user.TokenVersion || 0,
-    }, isMobile ? secondsUntilMidnightIST() : undefined);
+    }, secondsUntilMidnightIST(isMobile ? undefined : 0));
 
     res.send({
       message: "Login successful",

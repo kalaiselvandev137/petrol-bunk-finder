@@ -15,9 +15,31 @@ import { payrollAudit } from '../../controllers/v2/PayrollAuditController.js';
 import * as ar from '../../controllers/v2/AuditReviewsController.js';
 import * as ff from '../../controllers/FuelFinderController.js';
 import * as site from '../../controllers/SiteProspectController.js';
+import * as ac from '../../controllers/v2/AttendanceControlController.js';
 
 const up = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const r = express.Router();
+
+// ── Attendance control (v2.15) ──
+r.get('/attendance-control/rules', permit('attendance_control', 'view'), ac.rules);
+r.put('/attendance-control/rules', permit('attendance_control', 'approve'), ac.saveRules);
+r.get('/attendance-control/month', permit('attendance_control', 'view'), ac.month);
+r.get('/attendance-control/month/export', permit('attendance_control', 'export'), ac.exportMonth);
+r.get('/attendance-control/day', permit('attendance_control', 'view'), ac.dayHistory);
+r.put('/attendance-control/day', permit('attendance_control', 'edit'), ac.updateDay);
+r.post('/attendance-control/bulk', permit('attendance_control', 'edit'), ac.bulkDays);
+r.post('/attendance-control/fill', permit('attendance_control', 'edit'), ac.fillMissing);
+r.get('/attendance-control/mine', permit('my_attendance', 'view'), ac.mine);
+r.post('/attendance-control/lock', permit('attendance_control', 'approve'), ac.lockMonth);
+r.post('/attendance-control/absences', permit('attendance_control', 'approve'), ac.runAbsences);
+r.get('/attendance-control/balances', permit('attendance_control', 'view'), ac.balances);
+r.post('/attendance-control/opening', permit('attendance_control', 'approve'), ac.importOpening);
+r.put('/attendance-control/leave-types', permit('attendance_control', 'approve'), ac.saveLeaveTypes);
+r.get('/attendance-control/today', permit('attendance_control', 'view'), ac.today);
+r.get('/attendance-control/ledger', permit('attendance_control', 'view'), ac.ledger);
+r.post('/attendance-control/adjust', permit('attendance_control', 'approve'), ac.adjust);
+r.post('/attendance-control/accrual', permit('attendance_control', 'approve'), ac.accrualRun);
+r.post('/attendance-control/year-end', permit('attendance_control', 'approve'), ac.yearEndRun);
 
 // ── Payroll ──
 r.get('/payroll/settings', permit('payroll', 'view'), hr.getPayrollSettings);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { withRequestNo } from '../../services/v2/requestLimit.js';
 import { Employee } from '../../models/EmployeeModel.js';
 import { Attendance } from '../../models/AttendanceModel.js';
 import Department from '../../models/v2/DepartmentModel.js';
@@ -142,7 +143,7 @@ export const listLeaves = async (req, res) => {
     if (!isId(req.user.id) && scope === 'mine') return res.send({ leaves: [] });
 
     const leaves = await Leave.find(filter).populate('Employee', EMP).sort({ From: -1 }).limit(500).lean();
-    res.send({ leaves });
+    res.send({ leaves: await withRequestNo(Leave, leaves) });
   } catch (err) {
     console.error(err);
     res.status(500).send({ message: 'Failed to load leaves' });
@@ -198,10 +199,12 @@ export const applyLeave = async (req, res) => {
 
     const leave = await Leave.create({ Employee: empId, Type, From: from, To: to, HalfDay: !!HalfDay, Days, Reason, AppliedBy: actorOf(req) });
     const emp = await Employee.findById(empId).select('First_Name Last_Name Reports_To').lean();
+    const [{ RequestNo, OverLimit }] = await withRequestNo(Leave, [leave.toObject()]);
+    const warning = OverLimit ? `Warning: this is leave request no. ${RequestNo} this month (limit 3).` : '';
     logActivity(req, { Module: 'leaves', Action: 'created', Entity: 'Leave', EntityId: leave._id, Message: `applied ${Days} day(s) ${Type} leave for ${emp?.First_Name}` });
-    if (emp?.Reports_To) notify(emp.Reports_To, { type: 'leave', title: 'Leave request', body: `${emp.First_Name} requested ${Days} day(s) of leave`, link: '/dashboard/hr/leaves?tab=approvals' });
+    if (emp?.Reports_To) notify(emp.Reports_To, { type: 'leave', title: 'Leave request', body: `${emp.First_Name} requested ${Days} day(s) of leave${warning ? `. ${warning}` : ` (${RequestNo} of 3 this month)`}`, link: '/dashboard/hr/leaves?tab=approvals' });
     broadcast('hr:leave', { action: 'applied' });
-    res.send({ message: 'Leave request sent', leave });
+    res.send({ message: warning ? `Leave request sent. ${warning}` : `Leave request sent (${RequestNo} of 3 used this month)`, warning, leave });
   } catch (err) {
     console.error(err);
     res.status(500).send({ message: 'Failed to apply leave' });
