@@ -25,6 +25,10 @@ const NOTICES = {
 const withTimeout = (p, ms) =>
   Promise.race([p, new Promise((resolve) => setTimeout(resolve, ms))]);
 
+// removeItem works on every AsyncStorage version (multiRemove was renamed to removeMany in v3)
+const clearStoredSession = () =>
+  Promise.all(Object.values(STORAGE_KEYS).map((key) => AsyncStorage.removeItem(key)));
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
@@ -61,7 +65,7 @@ export function AuthProvider({ children }) {
     } finally {
       // Always end the local session, whatever happened above
       try {
-        await AsyncStorage.multiRemove([STORAGE_KEYS.user, STORAGE_KEYS.token, STORAGE_KEYS.loginDate]);
+        await clearStoredSession();
       } catch (e) {
         console.warn("Could not clear stored session", e);
       }
@@ -99,7 +103,7 @@ export function AuthProvider({ children }) {
         // The app may have been closed over midnight (timers don't run then), or the token may have died
         const newDay = !!storedDate && storedDate !== todayIST();
         if (newDay || isTokenExpired(storedToken)) {
-          await AsyncStorage.multiRemove([STORAGE_KEYS.user, STORAGE_KEYS.token, STORAGE_KEYS.loginDate]);
+          await clearStoredSession();
           setNotice(newDay ? NOTICES.midnight : NOTICES.expired);
           return;
         }

@@ -79,13 +79,13 @@ export default function Login() {
 
           {/* Logo on a white tile */}
           <View
-            className="bg-white rounded-3xl p-4 items-center justify-center"
+            className=" rounded-3xl items-center justify-center"
             style={SOFT_SHADOW}
           >
             <Image
-              source={require("../../assets/images/petrol-maps/logo.png")}
-              className="w-32 h-32"
-              resizeMode="contain"
+              source={require("../../assets/images/petrol-maps/Fuelpay_logo.png")}
+              className="w-52 h-32 shadow-slate-300 shadow-lg rounded-3xl"
+              
             />
           </View>
 

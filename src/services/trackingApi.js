@@ -126,5 +126,5 @@ export const endTrackingSession = () =>
       } catch {}
     }
     // clear so a different user logging in on this phone never inherits old data
-    await AsyncStorage.multiRemove([SESSION_KEY, QUEUE_KEY]);
+    await Promise.all([SESSION_KEY, QUEUE_KEY].map((key) => AsyncStorage.removeItem(key)));
   });

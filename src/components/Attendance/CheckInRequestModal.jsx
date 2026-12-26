@@ -76,7 +76,8 @@ function TimeBox({ label, value, onChange, period, onPeriod }) {
 // check-in time (12-hour with AM/PM). The top role approves; then check-in works and is
 // saved with that time. The server still receives 24-hour HH:MM.
 export default function CheckInRequestModal({ visible, onClose, gate }) {
-  const { requestCheckIn } = useAttendance();
+  const { requestCheckIn, requestUsage } = useAttendance();
+  const [usage, setUsage] = useState(null);
   const [prevOut, setPrevOut] = useState('');
   const [prevOutPeriod, setPrevOutPeriod] = useState('PM'); // people usually leave in the evening
   const [checkInTime, setCheckInTime] = useState('');
@@ -91,6 +92,8 @@ export default function CheckInRequestModal({ visible, onClose, gate }) {
       setCheckInTime('');
       setCheckInPeriod('AM');
       setReason('');
+      setUsage(null);
+      requestUsage().then(setUsage).catch(() => {}); // the warning is optional, never block the form
     }
   }, [visible]);
 
@@ -106,7 +109,7 @@ export default function CheckInRequestModal({ visible, onClose, gate }) {
     try {
       const res = await requestCheckIn({ prevCheckOut: prevOut24, checkIn: checkIn24, reason: reason.trim() });
       onClose();
-      Alert.alert('Request sent', res.message || 'You can check in as soon as it is approved.');
+      Alert.alert(res.warning ? '⚠️ Request sent' : 'Request sent', res.message || 'You can check in as soon as it is approved.');
     } catch (e) {
       Alert.alert('Could not send request', e.message);
     } finally {
@@ -136,6 +139,21 @@ export default function CheckInRequestModal({ visible, onClose, gate }) {
               below and choose AM or PM. Once the top role approves, that check-out is saved and you can check in.
             </Text>
           </View>
+
+          {usage && (
+            <View className={`rounded-xl px-3 py-2.5 mb-4 flex-row ${usage.used >= usage.limit ? 'bg-[#FDE8E8]' : 'bg-[#E8F0FF]'}`}>
+              <Ionicons
+                name={usage.used >= usage.limit ? 'warning-outline' : 'information-circle-outline'}
+                size={16}
+                color={usage.used >= usage.limit ? '#B42318' : COLORS.blue}
+              />
+              <Text className={`flex-1 text-xs ml-2 ${usage.used >= usage.limit ? 'text-[#B42318]' : 'text-[#0B2559]'}`}>
+                {usage.used > usage.limit
+                  ? `${usage.used} check-in requests sent this month, over the limit of ${usage.limit}. You can still send; the approver will see a warning.`
+                  : `${usage.used} of ${usage.limit} check-in requests used this month.${usage.used === usage.limit ? ' The next one will show a warning.' : ''}`}
+              </Text>
+            </View>
+          )}
 
           <View className="flex-row">
             <TimeBox

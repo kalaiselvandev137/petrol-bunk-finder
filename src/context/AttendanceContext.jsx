@@ -268,9 +268,12 @@ const checkIn = async () => {
     return json;
   };
 
+  // { used, limit } of this month's check-in requests
+  const requestUsage = () => api('/apirequestcheckin/used', token);
+
   return (
     <AttendanceContext.Provider
-      value={{ attendance, gate, checkedIn, onLeave, loading, busy, refresh, checkIn, checkOut, requestCheckIn, ensureCheckedIn, handleServerBlock }}
+      value={{ attendance, gate, checkedIn, onLeave, loading, busy, refresh, checkIn, checkOut, requestCheckIn, requestUsage, ensureCheckedIn, handleServerBlock }}
     >
       {children}
     </AttendanceContext.Provider>
