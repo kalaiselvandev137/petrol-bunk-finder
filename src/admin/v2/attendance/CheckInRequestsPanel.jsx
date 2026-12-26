@@ -5,6 +5,7 @@ import { attendanceApi } from "../../../shared/services/apiv2/api";
 import { errMsg } from "../../../shared/services/apiv2/http";
 import { useSocketEvent } from "../../../shared/context/SocketContext";
 import { Avatar, fullName, fmtDate } from "../common/ui";
+import { RequestNumber } from "../common/requestLimit";
 
 const CLS = { Pending: "bg-amber-50 text-amber-700", Approved: "bg-emerald-50 text-emerald-700", Rejected: "bg-rose-50 text-rose-700" };
 
@@ -56,6 +57,7 @@ export default function CheckInRequestsPanel({ scope = "approve", onChange }) {
                 <p className="text-xs text-slate-500 truncate">
                   {r.Reason}{r.Via ? ` · from ${r.Via === "mobile" ? "mobile app" : "web"}` : ""}{r.Note ? ` · ${r.Approver?.Name || "Approver"}: ${r.Note}` : ""}
                 </p>
+                <RequestNumber request={r} />
               </div>
               {!mine && r.Status === "Pending" ? (
                 <div className="flex gap-1.5">

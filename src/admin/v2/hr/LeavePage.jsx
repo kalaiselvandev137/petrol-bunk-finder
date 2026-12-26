@@ -9,6 +9,7 @@ import { useSocketEvent } from "../../../shared/context/SocketContext";
 import useLookups from "../../shared/hooks/useLookups";
 import LookupSelect from "../../shared/utils/LookupSelect";
 import { PageHeader, Btn, Modal, Field, inputCls, Spinner, Empty, Avatar, Chip, PeoplePicker, fullName, confirmAction } from "../common/ui";
+import { LimitWarning, UsageNote, RequestNumber, usedThisMonth, REQUEST_LIMIT } from "../common/requestLimit";
 
 const STATUS_COLOR = { Pending: "#f59e0b", Approved: "#16a34a", Rejected: "#dc2626", Cancelled: "#94a3b8" };
 const d = (x) => new Date(x).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -39,7 +40,7 @@ function LeaveTable({ leaves, labelOf, colorOf, showEmployee, actions }) {
               <td className="px-4 py-3"><Chip color={colorOf("leave_type", l.Type)}>{labelOf("leave_type", l.Type)}</Chip></td>
               <td className="px-4 py-3 whitespace-nowrap">{range(l)}</td>
               <td className="px-4 py-3">{l.Days}</td>
-              <td className="px-4 py-3 text-slate-600 max-w-xs">{l.Reason || "—"}</td>
+              <td className="px-4 py-3 text-slate-600 max-w-xs">{l.Reason || "—"}<RequestNumber request={l} /></td>
               <td className="px-4 py-3">
                 <Chip color={STATUS_COLOR[l.Status]}>{l.Status}</Chip>
                 {l.Approver?.Name && <p className="text-xs text-slate-400 mt-1">by {l.Approver.Name}{l.ApproverNote ? ` — ${l.ApproverNote}` : ""}</p>}
@@ -152,7 +153,8 @@ export default function LeavePage() {
     setSaving(true);
     try {
       const res = await hrApi.apply({ ...apply, To: apply.HalfDay ? apply.From : apply.To || apply.From, Employee: apply.Employee || undefined });
-      toast.success(res.message);
+      if (res.warning) toast(res.message, { icon: "⚠️", duration: 6000 });
+      else toast.success(res.message);
       setApply(null);
       load();
     } catch (e) { toast.error(errMsg(e)); } finally { setSaving(false); }
@@ -253,6 +255,7 @@ export default function LeavePage() {
                 <PeoplePicker people={people} value={apply.Employee} onChange={(v) => setApply({ ...apply, Employee: v })} placeholder="Myself" />
               </Field>
             )}
+            {isEmployee && !apply.Employee && <UsageNote used={usedThisMonth(mine)} kind="leave" />}
             <Field label="Leave type" required>
               <LookupSelect category="leave_type" value={apply.Type} onChange={(e) => setApply({ ...apply, Type: e.target.value })} quickAdd={false} />
             </Field>
@@ -274,6 +277,7 @@ export default function LeavePage() {
         {decision && (
           <div className="space-y-3">
             <p className="text-sm text-slate-700"><b>{fullName(decision.leave.Employee)}</b> · {labelOf("leave_type", decision.leave.Type)} · {range(decision.leave)} ({decision.leave.Days} day{decision.leave.Days === 1 ? "" : "s"})</p>
+            {decision.leave.OverLimit && <LimitWarning>This is request no. {decision.leave.RequestNo} from this employee this month (limit {REQUEST_LIMIT}).</LimitWarning>}
             <Field label="Note (optional)"><textarea rows={2} className={inputCls} value={decision.note} onChange={(e) => setDecision({ ...decision, note: e.target.value })} /></Field>
           </div>
         )}

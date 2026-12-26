@@ -10,7 +10,7 @@ import "preline";
 // v2.5 — friendly messages for the older screens' API calls
 import axios from "axios";
 import toast from "react-hot-toast";
-import { removetoken } from "./shared/services/Token/token";
+import { removetoken, gettoken, isStale } from "./shared/services/Token/token";
 axios.interceptors.response.use(
   (r) => r,
   (err) => {
@@ -25,6 +25,15 @@ axios.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+// Auto logout at 12 AM (India time) for all roles. Checked on a timer and when the tab is reopened.
+const midnightLogout = () => {
+  if (gettoken() && isStale()) removetoken();
+  if (!gettoken() && window.location.pathname.startsWith("/dashboard")) window.location.href = "/";
+};
+midnightLogout();
+setInterval(midnightLogout, 15000);
+document.addEventListener("visibilitychange", midnightLogout);
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

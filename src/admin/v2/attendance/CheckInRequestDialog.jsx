@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { attendanceApi } from "../../../shared/services/apiv2/api";
 import { errMsg } from "../../../shared/services/apiv2/http";
 import { Btn, Modal, Field, inputCls, fmtDate } from "../common/ui";
+import { UsageNote, usedThisMonth } from "../common/requestLimit";
 
 const clock = (d) => (d ? new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 
@@ -13,15 +14,22 @@ export default function CheckInRequestDialog({ open, onClose, gate, onSent }) {
   const [checkIn, setCheckIn] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState(null);
 
   useEffect(() => { if (open) { setPrevOut(""); setCheckIn(""); setReason(""); } }, [open]);
+
+  useEffect(() => {
+    setUsed(null);
+    if (open) attendanceApi.checkInRequests("mine").then((r) => setUsed(usedThisMonth(r.requests || []))).catch(() => {});
+  }, [open]);
 
   const send = async () => {
     if (!prevOut || !checkIn) return toast.error("Enter both times");
     setBusy(true);
     try {
       const r = await attendanceApi.requestCheckIn({ PrevCheckOut: prevOut, CheckIn: checkIn, Reason: reason });
-      toast.success(r.message);
+      if (r.warning) toast(r.message, { icon: "⚠️", duration: 6000 });
+      else toast.success(r.message);
       onSent?.();
       onClose();
     } catch (e) {
@@ -44,6 +52,7 @@ export default function CheckInRequestDialog({ open, onClose, gate, onSent }) {
           You did not check out on <b>{gate?.prevDate ? fmtDate(gate.prevDate) : "the previous day"}</b>
           {gate?.prevCheckIn ? ` (you checked in at ${clock(gate.prevCheckIn)})` : ""}. Enter the times below — once the top role approves, your check-out is saved and you can check in.
         </p>
+        {used !== null && <UsageNote used={used} kind="check-in" />}
         <div className="grid grid-cols-2 gap-3">
           <Field label={`Check-out time${gate?.prevDate ? ` on ${fmtDate(gate.prevDate)}` : ""}`} required>
             <input type="time" className={inputCls} value={prevOut} onChange={(e) => setPrevOut(e.target.value)} />

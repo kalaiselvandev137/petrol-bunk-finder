@@ -35,6 +35,7 @@ export default function FieldTrackingPage() {
   const [selected, setSelected] = useState(null);
   const [liveOpen, setLiveOpen] = useState(false); // map without a trail: all live staff, dealers, fuel
   const [points, setPoints] = useState([]);
+  const [rawPoints, setRawPoints] = useState([]); // everything the phone sent (Raw view)
   const [snap, setSnap] = useState(null); // road-snapped route from the server (null = not loaded / unavailable)
   const [visits, setVisits] = useState([]);
   const [updates, setUpdates] = useState([]);
@@ -99,6 +100,7 @@ export default function FieldTrackingPage() {
       ]);
       if (mine !== trailSeq.current) return;
       setPoints(res?.resdata || []);
+      setRawPoints(res?.raw || []);
       setSnap(snapRes);
       if (res?.session) setSelected((cur) => (cur && cur._id === res.session._id ? { ...cur, ...res.session } : cur));
       if (visitRes) setVisits(visitRes.markers || []);
@@ -112,7 +114,7 @@ export default function FieldTrackingPage() {
     }
   }, [selId, selEmployeeId, selDate]);
 
-  useEffect(() => { setVisits([]); setUpdates([]); setPoints([]); setSnap(null); loadTrail(); }, [loadTrail]);
+  useEffect(() => { setVisits([]); setUpdates([]); setPoints([]); setRawPoints([]); setSnap(null); loadTrail(); }, [loadTrail]);
 
   // live refresh of the trail while the session is active
   const selStatus = selected?.status;
@@ -140,8 +142,8 @@ export default function FieldTrackingPage() {
   useSocketEvent("field:ping", () => { load(); loadTrail({ silent: true }); });
 
   const trail = useMemo(
-    () => (selected ? { session: selected, points, snap, visits, updates, loading: trailLoading, error: trailError } : null),
-    [selected, points, snap, visits, updates, trailLoading, trailError]
+    () => (selected ? { session: selected, points, rawPoints, snap, visits, updates, loading: trailLoading, error: trailError } : null),
+    [selected, points, rawPoints, snap, visits, updates, trailLoading, trailError]
   );
 
   return (
